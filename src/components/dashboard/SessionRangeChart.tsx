@@ -42,6 +42,11 @@ export function SessionRangeChart({ ticker, symbol }: { ticker: string; symbol: 
         <h3 className="text-xs font-bold">{symbol} · TODAY’S SESSION RANGES</h3>
         <span className="num text-[0.65rem] text-muted-foreground">{day} · ET · 1m data</span>
       </div>
+      <div className="mb-3">
+        <Button size="sm" variant={selected === null ? "default" : "outline"} aria-pressed={selected === null} onClick={() => setSelected(null)}>
+          All sessions
+        </Button>
+      </div>
       <div className="overflow-x-auto rounded-md border border-border bg-background">
         <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="h-[280px] w-full min-w-[740px]" role="img" aria-label={`${symbol} session highs, lows and point ranges for ${day}`}>
           {[0, 1, 2, 3, 4].map((index) => {
@@ -59,11 +64,12 @@ export function SessionRangeChart({ ticker, symbol }: { ticker: string; symbol: 
           <text x={WIDTH / 2} y={HEIGHT - 6} textAnchor="middle" className="fill-muted-foreground text-[10px]">TIME · ET</text>
           {bars.length > 0 && <path d={bars.map((bar, index) => `${index ? "L" : "M"}${x(minuteInEasternDay(bar.time))},${y(bar.close)}`).join(" ")} fill="none" className="stroke-foreground/30" strokeWidth={1} />}
           {ranges.map((range) => {
+            if (selected !== null && selected !== range.id) return null;
             if (range.high === null || range.low === null || range.points === null || !now) return null;
             const end = range.active ? Math.min(range.end, minuteInEasternDay(now.getTime() / 1000)) : range.end;
             const centerX = (x(range.start) + x(end)) / 2;
             const centerY = (y(range.high) + y(range.low)) / 2;
-            return <g key={range.id} style={{ color: range.session.color }} opacity={selected && selected !== range.id ? 0.12 : 1}>
+            return <g key={range.id} style={{ color: range.session.color }}>
               <title>{range.session.label} · {sessionTimeLabel(range.start)}–{sessionTimeLabel(range.end)} ET · High {range.high.toFixed(2)} · Low {range.low.toFixed(2)} · {range.points.toFixed(2)} points · {range.bars} bars</title>
               <line x1={x(range.start)} x2={x(end)} y1={y(range.high)} y2={y(range.high)} stroke="currentColor" strokeWidth={2.5} />
               <line x1={x(range.start)} x2={x(end)} y1={y(range.low)} y2={y(range.low)} stroke="currentColor" strokeWidth={2.5} />
