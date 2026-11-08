@@ -9,17 +9,7 @@ export type LiveSeries = {
   previousClose: number | null;
 };
 
-/** Map a bar interval in seconds to the closest Yahoo interval + lookback range. */
-export function yahooParams(intervalSec: number): { interval: string; range: string } {
-  if (intervalSec <= 60) return { interval: "1m", range: "1d" };
-  if (intervalSec <= 300) return { interval: "5m", range: "5d" };
-  if (intervalSec <= 900) return { interval: "15m", range: "1mo" };
-  if (intervalSec <= 1800) return { interval: "30m", range: "1mo" };
-  if (intervalSec <= 5400) return { interval: "60m", range: "3mo" };
-  if (intervalSec <= 14400) return { interval: "60m", range: "6mo" };
-  if (intervalSec <= 86400) return { interval: "1d", range: "1y" };
-  return { interval: "1wk", range: "5y" };
-}
+export { yahooParams } from "./chart-timeframes";
 
 type YahooChart = {
   chart?: {
