@@ -1,7 +1,8 @@
 # Roadmap
 
 - [x] Add independent SPX, ES, NQ and YM controls for 1m, 5m, 15m, 30m, 1h, 4h, Daily, Weekly and Monthly.
-- [ ] Verify timeframe data, independent switching and narrow-screen controls.
+- [x] Test timeframe data (10 tests pass) and verify SPX/ES monthly charts and NQ selection; page builds cleanly.
+- [ ] Complete YM interaction and phone screenshot checks — automated preview interactions stalled before completion.
 
 - [x] Add current-day session high/low charts under SPX, NQ, ES and YM, with session colors and centered point totals.
 - [x] Test Eastern-day boundaries, session overlaps and point calculations; verify all four charts visually.
