@@ -3,7 +3,8 @@ import { SessionClocks } from "@/components/dashboard/SessionClocks";
 import { QuoteBoard } from "@/components/dashboard/QuoteBoard";
 import { MonthCalendar } from "@/components/dashboard/MonthCalendar";
 import { OptionsPanel } from "@/components/dashboard/OptionsPanel";
-import { SpxChart, SymbolChart, TIMEFRAMES, LiveDot } from "@/components/dashboard/Charts";
+import { SpxChart, SymbolChart, LiveDot } from "@/components/dashboard/Charts";
+import { TimeframeControls } from "@/components/dashboard/TimeframeControls";
 import { BondsPanel } from "@/components/dashboard/BondsPanel";
 import { FedMeter } from "@/components/dashboard/FedMeter";
 import { MarketPositioning } from "@/components/dashboard/MarketPositioning";
@@ -73,7 +74,6 @@ const SYMBOLS = [
 function DashboardBody() {
   const { settings } = useSettings();
   const [showWalls, setShowWalls] = useState(true);
-  const [tf, setTf] = useState(86400);
   const [spxTf, setSpxTf] = useState(86400);
 
 
@@ -107,13 +107,7 @@ function DashboardBody() {
               {showWalls ? "PUT / CALL WALLS: ON" : "PUT / CALL WALLS: OFF"}
             </Button>
           </div>
-          <div className="mb-3 flex flex-wrap gap-1">
-            {TIMEFRAMES.map((t) => (
-              <Button key={t.sec} type="button" size="sm" variant={spxTf === t.sec ? "default" : "outline"} onClick={() => setSpxTf(t.sec)} aria-pressed={spxTf === t.sec} className="h-7 px-2 text-[0.65rem] tracking-[0.1em]">
-                {t.label}
-              </Button>
-            ))}
-          </div>
+          <TimeframeControls symbol="SPX" value={spxTf} onChange={setSpxTf} />
           <SpxChart showWalls={showWalls} intervalSec={spxTf} />
           <SessionRangeChart ticker="^GSPC" symbol="SPX" />
           <div className="mt-5">
@@ -125,26 +119,11 @@ function DashboardBody() {
         {settings.showSymbols && (
         <section className="rounded-lg border border-foreground/25 bg-card p-5">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-xs tracking-[0.3em] text-muted-foreground">NQ · ES · YM</h2>
-            <div className="flex flex-wrap gap-1">
-              {TIMEFRAMES.map((t) => (
-                <Button
-                  key={t.sec}
-                  type="button"
-                  size="sm"
-                  variant={tf === t.sec ? "default" : "outline"}
-                  onClick={() => setTf(t.sec)}
-                  aria-pressed={tf === t.sec}
-                  className="h-7 px-2 text-[0.65rem] tracking-[0.1em]"
-                >
-                  {t.label}
-                </Button>
-              ))}
-            </div>
+            <h2 className="text-xs tracking-[0.3em] text-muted-foreground">ES · NQ · YM</h2>
           </div>
           <div className="flex flex-col gap-6">
             {SYMBOLS.map((s) => (
-              <SymbolChart key={s.symbol} {...s} intervalSec={tf} />
+              <SymbolChart key={s.symbol} {...s} />
             ))}
           </div>
         </section>

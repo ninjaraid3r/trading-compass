@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { getLiveSeries, yahooParams, type LiveSeries } from "@/lib/market-live.functions";
+import { getLiveSeries, type LiveSeries } from "@/lib/market-live.functions";
+import { aggregateFourHourBars, yahooParams } from "@/lib/chart-timeframes";
 
 /**
  * Real OHLC bars for a Yahoo ticker at the closest supported interval.
@@ -21,5 +22,8 @@ export function useLiveSeries(ticker: string | undefined, intervalSec: number, l
     },
     refetchInterval: live ? Math.max(5000, refreshMs) : false,
     staleTime: 5000,
+    select: (series) => intervalSec === 14400
+      ? { ...series, candles: aggregateFourHourBars(series.candles) }
+      : series,
   });
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   CandlestickSeries,
   createChart,
@@ -11,6 +11,7 @@ import { getIntradayCandles, getOptionsAnalytics, getSpxWeek, tickCandle, type C
 import { useLiveSeries } from "@/lib/use-live-series";
 import { useSettings } from "@/lib/settings";
 import { SessionRangeChart } from "./SessionRangeChart";
+import { TimeframeControls } from "./TimeframeControls";
 
 const BLACK = "#1a1815";
 const CALL_WALL_COLOR = "#2f7a52";
@@ -106,6 +107,7 @@ export function SpxChart({ showWalls = true, intervalSec = 86400 }: { showWalls?
     const chart: IChartApi = createChart(ref.current, {
       ...baseOptions(360),
       width: ref.current.clientWidth,
+      timeScale: { ...baseOptions(360).timeScale, timeVisible: intervalSec < 86400 },
     });
     const fallback = intervalSec === 1800 ? getSpxWeek(new Date()) : getIntradayCandles(new Date(), intervalSec, 90, 5720);
     const candles = normalize(real && data ? data.candles : fallback);
@@ -253,36 +255,20 @@ export function LiveDot() {
   );
 }
 
-export const TIMEFRAMES = [
-  { label: "15s", sec: 15 },
-  { label: "30s", sec: 30 },
-  { label: "1m", sec: 60 },
-  { label: "3m", sec: 180 },
-  { label: "5m", sec: 300 },
-  { label: "15m", sec: 900 },
-  { label: "30m", sec: 1800 },
-  { label: "1h", sec: 3600 },
-  { label: "90m", sec: 5400 },
-  { label: "4h", sec: 14400 },
-  { label: "D", sec: 86400 },
-  { label: "W", sec: 604800 },
-] as const;
-
 /** Colored body, black border + wicks. */
 export function SymbolChart({
   symbol,
   base,
   color,
-  intervalSec,
   ticker,
 }: {
   symbol: string;
   base: number;
   color: string;
-  intervalSec: number;
   ticker?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const [intervalSec, setIntervalSec] = useState(86400);
   const { settings } = useSettings();
   const live = settings.liveSync;
   const refreshMs = settings.refreshMs;
@@ -309,12 +295,13 @@ export function SymbolChart({
       borderDownColor: BLACK,
       borderVisible: true,
     });
-    const source = real ? data!.candles.slice(-120) : getIntradayCandles(new Date(), intervalSec, 70, base);
+    const source = real && data ? data.candles : getIntradayCandles(new Date(), intervalSec, 70, base);
     const bars = normalize(source);
     series.setData(bars.map((c) => ({ ...c, time: c.time as UTCTimestamp })));
     chart.timeScale().fitContent();
+    const lastBar = bars[bars.length - 1];
     const stopLive =
-      live && !real ? startLive(series, bars[bars.length - 1]!, intervalSec, refreshMs) : undefined;
+      live && !real && lastBar ? startLive(series, lastBar, intervalSec, refreshMs) : undefined;
     const ro = new ResizeObserver(() => chart.applyOptions({ width: ref.current?.clientWidth ?? 320 }));
     ro.observe(ref.current);
     return () => {
@@ -324,7 +311,7 @@ export function SymbolChart({
     };
   }, [intervalSec, base, color, live, refreshMs, real, data]);
 
-  const lastPx = real ? data!.last : null;
+  const lastPx = real && data ? data.last : null;
 
   return (
     <div className="rounded-lg border border-foreground/25 bg-card p-4">
@@ -336,6 +323,7 @@ export function SymbolChart({
         </div>
         <FeedBadge live={live} real={real} />
       </div>
+      <TimeframeControls symbol={symbol.split(" · ")[0] ?? symbol} value={intervalSec} onChange={setIntervalSec} />
       <div ref={ref} className="w-full" />
       {ticker && <SessionRangeChart ticker={ticker} symbol={symbol.split(" · ")[0] ?? symbol} />}
     </div>
