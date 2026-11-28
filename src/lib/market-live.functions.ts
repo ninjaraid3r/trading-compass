@@ -1,4 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
+import { CHART_CACHE_MS } from "./feed-policy";
+import { cachedText } from "./yahoo-market.server";
 
 export type LiveCandle = { time: number; open: number; high: number; low: number; close: number };
 
@@ -17,7 +19,12 @@ type YahooChart = {
       meta?: { regularMarketPrice?: number; chartPreviousClose?: number; previousClose?: number };
       timestamp?: number[];
       indicators?: {
-        quote?: { open?: (number | null)[]; high?: (number | null)[]; low?: (number | null)[]; close?: (number | null)[] }[];
+        quote?: {
+          open?: (number | null)[];
+          high?: (number | null)[];
+          low?: (number | null)[];
+          close?: (number | null)[];
+        }[];
       };
     }[];
   };
@@ -29,13 +36,11 @@ export const getLiveSeries = createServerFn({ method: "GET" })
   .handler(async ({ data }): Promise<LiveSeries> => {
     const url =
       `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(data.symbol)}` +
-       `?interval=${encodeURIComponent(data.interval)}&range=${encodeURIComponent(data.range)}&includePrePost=true`;
+      `?interval=${encodeURIComponent(data.interval)}&range=${encodeURIComponent(data.range)}&includePrePost=true`;
 
     const empty: LiveSeries = { symbol: data.symbol, candles: [], last: null, previousClose: null };
     try {
-      const res = await fetch(url, { headers: { "User-Agent": "Mozilla/5.0", Accept: "application/json" } });
-      if (!res.ok) return empty;
-      const json = (await res.json()) as YahooChart;
+      const json = JSON.parse(await cachedText(url, CHART_CACHE_MS)) as YahooChart;
       const result = json.chart?.result?.[0];
       const q = result?.indicators?.quote?.[0];
       const ts = result?.timestamp ?? [];

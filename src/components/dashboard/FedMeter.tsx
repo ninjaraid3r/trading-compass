@@ -1,25 +1,33 @@
-import { useEffect, useState } from "react";
+import { SourceBadge } from "@/components/dashboard/SourceBadge";
 import { getFedSentiment } from "@/lib/market-data";
 
 /** Semi-circular gauge: -100 (dovish) on the left, +100 (hawkish) on the right. */
 export function FedMeter() {
-  const [fed, setFed] = useState(() => getFedSentiment(new Date()));
-
-  useEffect(() => {
-    const id = window.setInterval(() => setFed(getFedSentiment(new Date())), 120_000);
-    return () => window.clearInterval(id);
-  }, []);
-
+  const fed = getFedSentiment(new Date());
   const angle = (fed.score / 100) * 90; // -90deg .. +90deg
   const hawkish = fed.score > 0;
 
   return (
     <section className="rounded-lg border border-foreground/25 bg-card p-5">
-      <h2 className="mb-4 text-xs tracking-[0.3em] text-muted-foreground">FED METER · CHAIR KEVIN WARSH</h2>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-xs tracking-[0.3em] text-muted-foreground">
+          FED METER · CHAIR KEVIN WARSH
+        </h2>
+        <SourceBadge kind="placeholder" />
+      </div>
+      <p className="mb-4 text-xs text-muted-foreground">
+        Placeholder, entered by hand. This is not a live read of the Chair, the statement, or
+        meeting odds.
+      </p>
 
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-[220px_1fr] sm:items-center">
         <div className="mx-auto w-full max-w-[220px]">
-          <svg viewBox="0 0 200 116" className="w-full" role="img" aria-label={`Fed sentiment ${fed.label}`}>
+          <svg
+            viewBox="0 0 200 116"
+            className="w-full"
+            role="img"
+            aria-label={`Fed sentiment ${fed.label}`}
+          >
             <defs>
               <linearGradient id="fedArc" x1="0" y1="0" x2="1" y2="0">
                 <stop offset="0%" stopColor="var(--session-london)" />
@@ -35,7 +43,15 @@ export function FedMeter() {
               strokeLinecap="round"
             />
             <g transform={`rotate(${angle} 100 100)`}>
-              <line x1="100" y1="100" x2="100" y2="26" stroke="var(--foreground)" strokeWidth="4" strokeLinecap="round" />
+              <line
+                x1="100"
+                y1="100"
+                x2="100"
+                y2="26"
+                stroke="var(--foreground)"
+                strokeWidth="4"
+                strokeLinecap="round"
+              />
             </g>
             <circle cx="100" cy="100" r="7" fill="var(--foreground)" />
           </svg>
@@ -62,7 +78,10 @@ export function FedMeter() {
           <p className="text-sm italic leading-relaxed">{fed.quote}</p>
           <div className="flex flex-wrap gap-2">
             {fed.rationale.map((item) => (
-              <span key={item} className="rounded border border-foreground/30 px-2 py-1 text-[0.65rem] font-bold tracking-[0.08em]">
+              <span
+                key={item}
+                className="rounded border border-foreground/30 px-2 py-1 text-[0.65rem] font-bold tracking-[0.08em]"
+              >
                 {item.toUpperCase()}
               </span>
             ))}
