@@ -1,6 +1,13 @@
 import { useMemo, useState } from "react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
+import { SourceBadge } from "@/components/dashboard/SourceBadge";
 import { getMonthEvents, TAG_STYLE, type DayEvent } from "@/lib/market-data";
 
 const WEEKDAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
@@ -21,7 +28,6 @@ function TagBadge({ tag }: { tag: DayEvent["tag"] }) {
     </span>
   );
 }
-
 
 function DayCell({
   day,
@@ -58,7 +64,9 @@ function DayCell({
       </HoverCardTrigger>
       <HoverCardContent className="w-80 border-foreground/30 bg-popover" align="start">
         <p className="mb-2 text-xs font-bold tracking-[0.2em]">DAY {day} · US EVENTS</p>
-        {us.length === 0 && <p className="text-xs text-muted-foreground">No scheduled US releases.</p>}
+        {us.length === 0 && (
+          <p className="text-xs text-muted-foreground">No scheduled US releases.</p>
+        )}
         <ul className="space-y-2">
           {us.map((e, i) => (
             <li key={i} className="flex gap-2">
@@ -99,32 +107,36 @@ export function MonthCalendar() {
     <section className="rounded-lg border border-foreground/25 bg-card p-5">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-xs tracking-[0.3em] text-muted-foreground">
-          {now.toLocaleDateString("en-US", { month: "long", year: "numeric" }).toUpperCase()} · US ECONOMIC CALENDAR
+          {now.toLocaleDateString("en-US", { month: "long", year: "numeric" }).toUpperCase()} · US
+          ECONOMIC CALENDAR
         </h2>
-        <Dialog open={open} onOpenChange={setOpen}>
-          <DialogTrigger className="rounded-md border border-foreground px-3 py-1.5 text-[0.7rem] font-semibold tracking-[0.15em] transition-colors hover:bg-foreground hover:text-background">
-            WORLD NEWS & CURRENT AFFAIRS
-          </DialogTrigger>
-          <DialogContent className="max-h-[80vh] overflow-y-auto border-foreground/30 bg-popover sm:max-w-2xl">
-            <DialogHeader>
-              <DialogTitle className="tracking-[0.2em]">GLOBAL RELEASES & HEADLINES</DialogTitle>
-            </DialogHeader>
-            <ul className="space-y-3">
-              {worldNews.map((e, i) => (
-                <li key={i} className="flex gap-3 border-b border-foreground/10 pb-3">
-                  <span className="num w-12 shrink-0 text-xs font-bold">
-                    {now.toLocaleDateString("en-US", { month: "short" })} {e.day}
-                  </span>
-                  <div>
-                    <p className="text-sm font-semibold">{e.title}</p>
-                    <p className="num text-[0.65rem] text-muted-foreground">{e.time}</p>
-                    <p className="text-xs text-muted-foreground">{e.detail}</p>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </DialogContent>
-        </Dialog>
+        <div className="flex flex-wrap items-center gap-2">
+          <SourceBadge kind="mock" />
+          <Dialog open={open} onOpenChange={setOpen}>
+            <DialogTrigger className="rounded-md border border-foreground px-3 py-1.5 text-[0.7rem] font-semibold tracking-[0.15em] transition-colors hover:bg-foreground hover:text-background">
+              WORLD NEWS & CURRENT AFFAIRS
+            </DialogTrigger>
+            <DialogContent className="max-h-[80vh] overflow-y-auto border-foreground/30 bg-popover sm:max-w-2xl">
+              <DialogHeader>
+                <DialogTitle className="tracking-[0.2em]">GLOBAL RELEASES & HEADLINES</DialogTitle>
+              </DialogHeader>
+              <ul className="space-y-3">
+                {worldNews.map((e, i) => (
+                  <li key={i} className="flex gap-3 border-b border-foreground/10 pb-3">
+                    <span className="num w-12 shrink-0 text-xs font-bold">
+                      {now.toLocaleDateString("en-US", { month: "short" })} {e.day}
+                    </span>
+                    <div>
+                      <p className="text-sm font-semibold">{e.title}</p>
+                      <p className="num text-[0.65rem] text-muted-foreground">{e.time}</p>
+                      <p className="text-xs text-muted-foreground">{e.detail}</p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </DialogContent>
+          </Dialog>
+        </div>
       </div>
 
       <div className="mb-2 grid grid-cols-7 gap-1.5">
@@ -136,10 +148,19 @@ export function MonthCalendar() {
       </div>
       <div className="grid grid-cols-7 gap-1.5">
         {cells.map((d, i) => (
-          <DayCell key={i} day={d} isToday={d === now.getDate()} events={d ? (events[d] ?? []) : []} />
+          <DayCell
+            key={i}
+            day={d}
+            isToday={d === now.getDate()}
+            events={d ? (events[d] ?? []) : []}
+          />
         ))}
       </div>
 
+      <p className="mt-4 text-[0.65rem] text-muted-foreground">
+        Mock calendar. The badges are generated for the desk, not taken from a live economic release
+        feed.
+      </p>
       <div className="mt-4 flex flex-wrap gap-3 border-t border-foreground/15 pt-3">
         {(Object.keys(TAG_STYLE) as (keyof typeof TAG_STYLE)[]).map((t) => (
           <span key={t} className="flex items-center gap-1.5 text-[0.65rem] text-muted-foreground">

@@ -7,10 +7,18 @@ import {
   type ISeriesApi,
   type UTCTimestamp,
 } from "lightweight-charts";
-import { getIntradayCandles, getOptionsAnalytics, getSpxWeek, tickCandle, type Candle } from "@/lib/market-data";
+import {
+  getIntradayCandles,
+  getOptionsAnalytics,
+  getSpxWeek,
+  tickCandle,
+  type Candle,
+} from "@/lib/market-data";
+import { effectiveRefreshMs } from "@/lib/feed-policy";
 import { useLiveSeries } from "@/lib/use-live-series";
 import { useSettings } from "@/lib/settings";
 import { SessionRangeChart } from "./SessionRangeChart";
+import { SourceBadge } from "./SourceBadge";
 import { TimeframeControls } from "./TimeframeControls";
 
 const BLACK = "#1a1815";
@@ -60,6 +68,7 @@ function startLive(
   let current = last;
   const vol = Math.max(0.15, Math.sqrt(intervalSec / 60) * 0.9);
   const id = window.setInterval(() => {
+    if (document.visibilityState === "hidden") return;
     const nowSec = Math.floor(Date.now() / 1000);
     const bucket = Math.floor(nowSec / intervalSec) * intervalSec;
     if (bucket > current.time) {
@@ -69,7 +78,7 @@ function startLive(
       current = tickCandle(current, vol);
     }
     series.update({ ...current, time: current.time as UTCTimestamp });
-  }, refreshMs);
+  }, effectiveRefreshMs(refreshMs));
   return () => window.clearInterval(id);
 }
 
@@ -82,25 +91,22 @@ function normalize(candles: Candle[]): Candle[] {
     .filter((c) => (seen.has(c.time) ? false : (seen.add(c.time), true)));
 }
 
-function FeedBadge({ live, real }: { live: boolean; real: boolean }) {
-  if (!real) return live ? <LiveDot /> : null;
-  return (
-    <span className="flex items-center gap-1.5 text-[0.6rem] font-bold tracking-[0.2em] text-muted-foreground">
-      <span className="h-2 w-2 animate-pulse rounded-full bg-[var(--session-nyam)]" />
-      REAL
-    </span>
-  );
-}
-
-export function SpxChart({ showWalls = true, intervalSec = 86400 }: { showWalls?: boolean; intervalSec?: number }) {
+export function SpxChart({
+  showWalls = true,
+  intervalSec = 86400,
+}: {
+  showWalls?: boolean;
+  intervalSec?: number;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const seriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
   const linesRef = useRef<IPriceLine[]>([]);
   const { settings } = useSettings();
   const live = settings.liveSync;
   const refreshMs = settings.refreshMs;
-  const { data } = useLiveSeries("^GSPC", intervalSec, live, refreshMs);
+  const { data, isPending } = useLiveSeries("^GSPC", intervalSec, live, refreshMs);
   const real = (data?.candles.length ?? 0) > 0;
+  const showMock = !isPending && !real;
 
   useEffect(() => {
     if (!ref.current) return;
@@ -109,8 +115,11 @@ export function SpxChart({ showWalls = true, intervalSec = 86400 }: { showWalls?
       width: ref.current.clientWidth,
       timeScale: { ...baseOptions(360).timeScale, timeVisible: intervalSec < 86400 },
     });
-    const fallback = intervalSec === 1800 ? getSpxWeek(new Date()) : getIntradayCandles(new Date(), intervalSec, 90, 5720);
-    const candles = normalize(real && data ? data.candles : fallback);
+    const fallback =
+      intervalSec === 1800
+        ? getSpxWeek(new Date())
+        : getIntradayCandles(new Date(), intervalSec, 90, 5720);
+    const candles = normalize(real && data ? data.candles : showMock ? fallback : []);
 
     const series = chart.addSeries(CandlestickSeries, { ...BLACK_CANDLES });
     series.setData(candles.map((c) => ({ ...c, time: c.time as UTCTimestamp })));
@@ -118,8 +127,12 @@ export function SpxChart({ showWalls = true, intervalSec = 86400 }: { showWalls?
 
     chart.timeScale().fitContent();
     const stopLive =
-      live && !real && candles.length > 0 ? startLive(series, candles[candles.length - 1] as Candle, intervalSec, refreshMs) : undefined;
-    const ro = new ResizeObserver(() => chart.applyOptions({ width: ref.current?.clientWidth ?? 600 }));
+      showMock && live && candles.length > 0
+        ? startLive(series, candles[candles.length - 1] as Candle, intervalSec, refreshMs)
+        : undefined;
+    const ro = new ResizeObserver(() =>
+      chart.applyOptions({ width: ref.current?.clientWidth ?? 600 }),
+    );
     ro.observe(ref.current);
     return () => {
       stopLive?.();
@@ -128,7 +141,7 @@ export function SpxChart({ showWalls = true, intervalSec = 86400 }: { showWalls?
       seriesRef.current = null;
       linesRef.current = [];
     };
-  }, [live, refreshMs, real, data, intervalSec]);
+  }, [live, refreshMs, real, showMock, data, intervalSec]);
 
   useEffect(() => {
     const series = seriesRef.current;
@@ -158,7 +171,14 @@ export function SpxChart({ showWalls = true, intervalSec = 86400 }: { showWalls?
     ];
   }, [showWalls, live, refreshMs, real, data, intervalSec]);
 
-  return <div ref={ref} className="w-full" />;
+  return (
+    <div className="w-full">
+      <div className="mb-2 flex justify-end">
+        {isPending ? null : <SourceBadge kind={real ? "real" : "mock"} />}
+      </div>
+      <div ref={ref} className="w-full" />
+    </div>
+  );
 }
 
 export function TimeframeChart({
@@ -178,25 +198,37 @@ export function TimeframeChart({
   const { settings } = useSettings();
   const live = settings.liveSync;
   const refreshMs = settings.refreshMs;
-  const { data } = useLiveSeries(ticker, intervalSec, live, refreshMs);
+  const { data, isPending } = useLiveSeries(ticker, intervalSec, live, refreshMs);
   const real = (data?.candles.length ?? 0) > 0;
+  const showMock = !isPending && !real;
 
   useEffect(() => {
     if (!ref.current) return;
     const chart = createChart(ref.current, {
       ...baseOptions(260),
       width: ref.current.clientWidth,
-      timeScale: { borderColor: "rgba(26,24,21,0.35)", timeVisible: true, secondsVisible: intervalSec < 60 },
+      timeScale: {
+        borderColor: "rgba(26,24,21,0.35)",
+        timeVisible: true,
+        secondsVisible: intervalSec < 60,
+      },
     });
     const series = chart.addSeries(CandlestickSeries, { ...BLACK_CANDLES });
-    const source = real ? data!.candles.slice(-90) : getIntradayCandles(new Date(), intervalSec, 70);
+    const source = real
+      ? data!.candles.slice(-90)
+      : showMock
+        ? getIntradayCandles(new Date(), intervalSec, 70)
+        : [];
     const bars = normalize(source);
     series.setData(bars.map((c) => ({ ...c, time: c.time as UTCTimestamp })));
     seriesRef.current = series;
     chart.timeScale().fitContent();
+    const lastBar = bars[bars.length - 1];
     const stopLive =
-      live && !real ? startLive(series, bars[bars.length - 1]!, intervalSec, refreshMs) : undefined;
-    const ro = new ResizeObserver(() => chart.applyOptions({ width: ref.current?.clientWidth ?? 320 }));
+      showMock && live && lastBar ? startLive(series, lastBar, intervalSec, refreshMs) : undefined;
+    const ro = new ResizeObserver(() =>
+      chart.applyOptions({ width: ref.current?.clientWidth ?? 320 }),
+    );
     ro.observe(ref.current);
     return () => {
       stopLive?.();
@@ -205,7 +237,7 @@ export function TimeframeChart({
       seriesRef.current = null;
       linesRef.current = [];
     };
-  }, [intervalSec, live, refreshMs, real, data]);
+  }, [intervalSec, live, refreshMs, real, showMock, data]);
 
   useEffect(() => {
     const series = seriesRef.current;
@@ -239,7 +271,7 @@ export function TimeframeChart({
     <div className="rounded-lg border border-foreground/25 bg-card p-4">
       <div className="mb-2 flex items-center justify-between">
         <h3 className="text-[0.7rem] font-bold tracking-[0.2em]">{title}</h3>
-        <FeedBadge live={live} real={real} />
+        {isPending ? null : <SourceBadge kind={real ? "real" : "mock"} />}
       </div>
       <div ref={ref} className="w-full" />
     </div>
@@ -248,9 +280,12 @@ export function TimeframeChart({
 
 export function LiveDot() {
   return (
-    <span className="flex items-center gap-1.5 text-[0.6rem] font-bold tracking-[0.2em] text-muted-foreground">
+    <span
+      title="Live sync is on. Market prints stay delayed."
+      className="flex items-center gap-1.5 text-[0.6rem] font-bold tracking-[0.2em] text-muted-foreground"
+    >
       <span className="h-2 w-2 animate-pulse rounded-full bg-[var(--session-nyam)]" />
-      LIVE
+      SYNC
     </span>
   );
 }
@@ -272,8 +307,9 @@ export function SymbolChart({
   const { settings } = useSettings();
   const live = settings.liveSync;
   const refreshMs = settings.refreshMs;
-  const { data } = useLiveSeries(ticker, intervalSec, live, refreshMs);
+  const { data, isPending } = useLiveSeries(ticker, intervalSec, live, refreshMs);
   const real = (data?.candles.length ?? 0) > 0;
+  const showMock = !isPending && !real;
 
   useEffect(() => {
     if (!ref.current) return;
@@ -295,21 +331,28 @@ export function SymbolChart({
       borderDownColor: BLACK,
       borderVisible: true,
     });
-    const source = real && data ? data.candles : getIntradayCandles(new Date(), intervalSec, 70, base);
+    const source =
+      real && data
+        ? data.candles
+        : showMock
+          ? getIntradayCandles(new Date(), intervalSec, 70, base)
+          : [];
     const bars = normalize(source);
     series.setData(bars.map((c) => ({ ...c, time: c.time as UTCTimestamp })));
     chart.timeScale().fitContent();
     const lastBar = bars[bars.length - 1];
     const stopLive =
-      live && !real && lastBar ? startLive(series, lastBar, intervalSec, refreshMs) : undefined;
-    const ro = new ResizeObserver(() => chart.applyOptions({ width: ref.current?.clientWidth ?? 320 }));
+      showMock && live && lastBar ? startLive(series, lastBar, intervalSec, refreshMs) : undefined;
+    const ro = new ResizeObserver(() =>
+      chart.applyOptions({ width: ref.current?.clientWidth ?? 320 }),
+    );
     ro.observe(ref.current);
     return () => {
       stopLive?.();
       ro.disconnect();
       chart.remove();
     };
-  }, [intervalSec, base, color, live, refreshMs, real, data]);
+  }, [intervalSec, base, color, live, refreshMs, real, showMock, data]);
 
   const lastPx = real && data ? data.last : null;
 
@@ -317,13 +360,22 @@ export function SymbolChart({
     <div className="rounded-lg border border-foreground/25 bg-card p-4">
       <div className="mb-2 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="h-3 w-3 rounded-sm border border-foreground" style={{ backgroundColor: color }} />
+          <span
+            className="h-3 w-3 rounded-sm border border-foreground"
+            style={{ backgroundColor: color }}
+          />
           <h3 className="text-[0.7rem] font-bold tracking-[0.2em]">{symbol}</h3>
-          {lastPx != null && <span className="num text-[0.7rem] font-bold">{lastPx.toFixed(2)}</span>}
+          {lastPx != null && (
+            <span className="num text-[0.7rem] font-bold">{lastPx.toFixed(2)}</span>
+          )}
         </div>
-        <FeedBadge live={live} real={real} />
+        {isPending ? null : <SourceBadge kind={real ? "real" : "mock"} />}
       </div>
-      <TimeframeControls symbol={symbol.split(" · ")[0] ?? symbol} value={intervalSec} onChange={setIntervalSec} />
+      <TimeframeControls
+        symbol={symbol.split(" · ")[0] ?? symbol}
+        value={intervalSec}
+        onChange={setIntervalSec}
+      />
       <div ref={ref} className="w-full" />
       {ticker && <SessionRangeChart ticker={ticker} symbol={symbol.split(" · ")[0] ?? symbol} />}
     </div>

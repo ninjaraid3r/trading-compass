@@ -1,20 +1,8 @@
 /**
- * Deterministic market data model for the journal dashboard.
- *
- * Live feeds (FRED economic releases, Tastytrade options analytics) plug into
- * these same shapes once API credentials are connected.
+ * Deterministic stand-ins for panels that are still mock: the macro calendar,
+ * options analytics, and candlestick fallbacks when a live chart feed is down.
+ * Quotes and Treasury yields are loaded from server functions, not from here.
  */
-
-export type Quote = {
-  symbol: string;
-  name: string;
-  last: number;
-  change: number;
-  changePct: number;
-  volume: number;
-};
-
-export type QuoteGroup = { title: string; quotes: Quote[] };
 
 function rng(seed: number) {
   let s = seed % 2147483647;
@@ -23,62 +11,6 @@ function rng(seed: number) {
 }
 
 const daySeed = (d: Date) => d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
-
-function mk(symbol: string, name: string, base: number, r: () => number): Quote {
-  const changePct = (r() - 0.45) * 1.6;
-  const change = (base * changePct) / 100;
-  return {
-    symbol,
-    name,
-    last: Number((base + change).toFixed(base > 1000 ? 2 : 4)),
-    change: Number(change.toFixed(base > 1000 ? 2 : 4)),
-    changePct: Number(changePct.toFixed(2)),
-    volume: Math.round(r() * 1_800_000 + 120_000),
-  };
-}
-
-export function getQuoteGroups(now: Date): QuoteGroup[] {
-  const r = rng(daySeed(now) + now.getHours());
-  return [
-    {
-      title: "Index Futures",
-      quotes: [
-        mk("NQ", "Nasdaq 100", 20450, r),
-        mk("ES", "S&P 500", 5720, r),
-        mk("YM", "Dow 30", 42180, r),
-        mk("NIFTY50", "India 50", 24310, r),
-        mk("FESX", "EuroStoxx 50", 4980, r),
-        mk("GER40", "DAX", 18620, r),
-      ],
-    },
-    {
-      title: "FX & Rates",
-      quotes: [
-        mk("6E", "Euro FX Future", 1.0842, r),
-        mk("DXY", "Dollar Index", 104.32, r),
-        mk("EURUSD", "Euro", 1.0839, r),
-        mk("GBPUSD", "Cable", 1.2714, r),
-        mk("USDJPY", "Yen", 151.42, r),
-        mk("AUDUSD", "Aussie", 0.6612, r),
-      ],
-    },
-    {
-      title: "Commodities",
-      quotes: [
-        mk("CL", "Crude Oil", 78.44, r),
-        mk("GC", "Gold", 2338.6, r),
-        mk("SI", "Silver", 27.35, r),
-        mk("NG", "Nat Gas", 2.612, r),
-        mk("HG", "Copper", 4.412, r),
-        mk("ZC", "Corn", 442.5, r),
-      ],
-    },
-    {
-      title: "Volatility",
-      quotes: [mk("VIX", "Options VIX", 14.62, r), mk("VX", "ES Futures VIX", 15.21, r)],
-    },
-  ];
-}
 
 /* ---------------- Economic / expiration calendar ---------------- */
 
@@ -99,11 +31,25 @@ const US_HIGH = [
   "Core PCE Price Index",
   "ISM Manufacturing PMI",
 ];
-const US_MED = ["Retail Sales", "PPI m/m", "Durable Goods Orders", "Consumer Confidence", "Housing Starts"];
-const US_LOW = ["Wholesale Inventories", "API Crude Stock", "Baker Hughes Rig Count", "Redbook Index"];
+const US_MED = [
+  "Retail Sales",
+  "PPI m/m",
+  "Durable Goods Orders",
+  "Consumer Confidence",
+  "Housing Starts",
+];
+const US_LOW = [
+  "Wholesale Inventories",
+  "API Crude Stock",
+  "Baker Hughes Rig Count",
+  "Redbook Index",
+];
 const KEY_RELEASES = ["Unemployment Claims", "GDP Advance", "JOLTS Job Openings"];
 const WORLD = [
-  { title: "China Caixin Manufacturing PMI", detail: "Beijing – factory activity read for the mainland." },
+  {
+    title: "China Caixin Manufacturing PMI",
+    detail: "Beijing – factory activity read for the mainland.",
+  },
   { title: "ECB Press Conference", detail: "Frankfurt – policy tone for the euro bloc." },
   { title: "BoJ Policy Statement", detail: "Tokyo – yield curve control guidance." },
   { title: "UK Employment Change", detail: "London – labour market update." },
@@ -193,7 +139,13 @@ export function getMonthEvents(year: number, month: number): Record<number, DayE
     for (let i = 0; i < 2; i++) {
       if (r() > 0.55) {
         const w = WORLD[Math.floor(r() * WORLD.length)]!;
-        list.push({ tag: r() > 0.5 ? "H" : "M", time: "3:00 AM ET", title: w.title, region: "WORLD", detail: w.detail });
+        list.push({
+          tag: r() > 0.5 ? "H" : "M",
+          time: "3:00 AM ET",
+          title: w.title,
+          region: "WORLD",
+          detail: w.detail,
+        });
       }
     }
 
@@ -240,22 +192,6 @@ export function getSpxWeek(now: Date): Candle[] {
   return out;
 }
 
-export type RangeSeries = { time: number; high: number; low: number }[];
-
-export function getRangeSeries(now: Date, seedOffset: number, base: number): RangeSeries {
-  const r = rng(daySeed(now) + seedOffset);
-  const out: RangeSeries = [];
-  const start = Math.floor(now.getTime() / 1000) - 3600;
-  let hi = base + 6;
-  let lo = base - 6;
-  for (let i = 0; i < 30; i++) {
-    hi += (r() - 0.4) * 1.4;
-    lo -= (r() - 0.4) * 1.4;
-    out.push({ time: start + i * 60, high: Number(hi.toFixed(2)), low: Number(lo.toFixed(2)) });
-  }
-  return out;
-}
-
 export function getOptionsAnalytics(now: Date) {
   const r = rng(daySeed(now) + 7);
   const gamma = Number(((r() - 0.4) * 900).toFixed(0));
@@ -274,7 +210,12 @@ export function getOptionsAnalytics(now: Date) {
 }
 
 /** Intraday candles at an arbitrary bar interval (seconds). */
-export function getIntradayCandles(now: Date, intervalSec: number, count = 60, base = 5720): Candle[] {
+export function getIntradayCandles(
+  now: Date,
+  intervalSec: number,
+  count = 60,
+  base = 5720,
+): Candle[] {
   const r = rng(daySeed(now) + intervalSec * 13);
   const out: Candle[] = [];
   let price = base;
@@ -298,49 +239,6 @@ export function getIntradayCandles(now: Date, intervalSec: number, count = 60, b
   return out;
 }
 
-/* ---------------- Bonds vs yields ---------------- */
-
-export type BondRow = {
-  tenor: string;
-  price: number;
-  yieldPct: number;
-  yieldBp: number;
-  priceChg: number;
-};
-
-export function getBondBoard(now: Date) {
-  const r = rng(daySeed(now) + 41 + now.getHours());
-  const tenors: [string, number, number][] = [
-    ["2Y", 102.14, 4.42],
-    ["5Y", 99.86, 4.11],
-    ["10Y", 97.42, 4.28],
-    ["30Y", 94.18, 4.51],
-  ];
-  const rows: BondRow[] = tenors.map(([tenor, price, y]) => {
-    const bp = Math.round((r() - 0.5) * 12);
-    return {
-      tenor,
-      price: Number((price - bp * 0.06).toFixed(2)),
-      yieldPct: Number((y + bp / 100).toFixed(3)),
-      yieldBp: bp,
-      priceChg: Number((-bp * 0.06).toFixed(2)),
-    };
-  });
-  const two = rows[0]!.yieldPct;
-  const ten = rows[2]!.yieldPct;
-  const spread = Number(((ten - two) * 100).toFixed(0));
-  const risingYields = rows.reduce((a, b) => a + b.yieldBp, 0) > 0;
-  return {
-    rows,
-    curve2s10s: spread,
-    curveState: spread < 0 ? ("Inverted" as const) : spread < 25 ? ("Flat" as const) : ("Steepening" as const),
-    opinion: risingYields
-      ? "Bonds are being sold — yields pressing higher. Duration is a headwind for high-multiple tech; watch NQ underperform ES if 10Y keeps bidding up."
-      : "Bonds catching a bid — yields easing back. Falling real rates typically loosen financial conditions and support index upside into the close.",
-    riskTone: risingYields ? ("Risk-off tilt" as const) : ("Risk-on tilt" as const),
-  };
-}
-
 /* ---------------- Fed sentiment meter ---------------- */
 
 export function getFedSentiment(now: Date) {
@@ -352,8 +250,13 @@ export function getFedSentiment(now: Date) {
     lastSpeaker: "Chair Kevin Warsh",
     lastVenue: "FOMC press conference · Sep 16, 2026 · 2:30 PM ET",
     cutOdds: 8,
-    quote: "“Inflation is too high and has been for too long. This Committee will deliver price stability.”",
-    rationale: ["25 bp rate increase", "Inflation remains elevated", "Financial conditions not restrictive"],
+    quote:
+      "“Inflation is too high and has been for too long. This Committee will deliver price stability.”",
+    rationale: [
+      "25 bp rate increase",
+      "Inflation remains elevated",
+      "Financial conditions not restrictive",
+    ],
   };
 }
 
