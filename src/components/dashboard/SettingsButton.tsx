@@ -43,11 +43,11 @@ const GROUPS: { title: string; rows: Row[] }[] = [
         label: "Quote board",
         hint: "Delayed Yahoo futures, FX, commodities, and VIX",
       },
-      { key: "showCalendar", label: "Macro calendar", hint: "Mock monthly grid with event badges" },
+      { key: "showCalendar", label: "Macro calendar", hint: "USD releases tagged by impact" },
       {
         key: "showSpx",
         label: "SPX & options flow",
-        hint: "Live candles. Walls and gamma stay mock",
+        hint: "Live candles and delayed SPX walls",
       },
       { key: "showSymbols", label: "NQ · ES · YM charts", hint: "Coloured candle comparison row" },
       { key: "showBonds", label: "Bonds vs yields", hint: "Treasury par curve and CME futures" },

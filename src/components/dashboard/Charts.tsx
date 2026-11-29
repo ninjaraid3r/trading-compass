@@ -7,14 +7,11 @@ import {
   type ISeriesApi,
   type UTCTimestamp,
 } from "lightweight-charts";
-import {
-  getIntradayCandles,
-  getOptionsAnalytics,
-  getSpxWeek,
-  tickCandle,
-  type Candle,
-} from "@/lib/market-data";
-import { effectiveRefreshMs } from "@/lib/feed-policy";
+import { useQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { getIntradayCandles, getSpxWeek, tickCandle, type Candle } from "@/lib/market-data";
+import { effectiveRefreshMs, OPTIONS_MIN_REFRESH_MS } from "@/lib/feed-policy";
+import { getOptionsBoard } from "@/lib/market-options.functions";
 import { useLiveSeries } from "@/lib/use-live-series";
 import { useSettings } from "@/lib/settings";
 import { SessionRangeChart } from "./SessionRangeChart";
@@ -107,6 +104,17 @@ export function SpxChart({
   const { data, isPending } = useLiveSeries("^GSPC", intervalSec, live, refreshMs);
   const real = (data?.candles.length ?? 0) > 0;
   const showMock = !isPending && !real;
+  const every = effectiveRefreshMs(refreshMs, OPTIONS_MIN_REFRESH_MS);
+  const fetchBoard = useServerFn(getOptionsBoard);
+  const options = useQuery({
+    queryKey: ["options-board", "SPX"],
+    queryFn: () => fetchBoard({ data: { symbol: "SPX" } }),
+    staleTime: every,
+    refetchInterval: live ? every : false,
+    refetchIntervalInBackground: false,
+  });
+  const callWall = options.data?.status === "ok" ? options.data.callWall : null;
+  const putWall = options.data?.status === "ok" ? options.data.putWall : null;
 
   useEffect(() => {
     if (!ref.current) return;
@@ -148,11 +156,7 @@ export function SpxChart({
     if (!series) return;
     linesRef.current.forEach((l) => series.removePriceLine(l));
     linesRef.current = [];
-    if (!showWalls) return;
-    const analytics = getOptionsAnalytics(new Date());
-    const spot = data?.last ?? analytics.spot;
-    const callWall = Math.round((spot * (analytics.callWall / analytics.spot)) / 5) * 5;
-    const putWall = Math.round((spot * (analytics.putWall / analytics.spot)) / 5) * 5;
+    if (!showWalls || callWall == null || putWall == null) return;
     linesRef.current = [
       series.createPriceLine({
         price: callWall,
@@ -169,7 +173,7 @@ export function SpxChart({
         axisLabelVisible: true,
       }),
     ];
-  }, [showWalls, live, refreshMs, real, data, intervalSec]);
+  }, [showWalls, callWall, putWall, data, intervalSec]);
 
   return (
     <div className="w-full">
@@ -245,27 +249,7 @@ export function TimeframeChart({
     linesRef.current.forEach((l) => series.removePriceLine(l));
     linesRef.current = [];
     if (!showWalls) return;
-    const a = getOptionsAnalytics(new Date());
-    const spot = data?.last ?? a.spot;
-    const callWall = Math.round((spot * (a.callWall / a.spot)) / 5) * 5;
-    const putWall = Math.round((spot * (a.putWall / a.spot)) / 5) * 5;
-    linesRef.current = [
-      series.createPriceLine({
-        price: callWall,
-        color: CALL_WALL_COLOR,
-        lineWidth: 2,
-        title: `CALL ${callWall}`,
-        axisLabelVisible: true,
-      }),
-      series.createPriceLine({
-        price: putWall,
-        color: PUT_WALL_COLOR,
-        lineWidth: 2,
-        title: `PUT ${putWall}`,
-        axisLabelVisible: true,
-      }),
-    ];
-  }, [showWalls, intervalSec, live, refreshMs, real, data]);
+  }, [showWalls]);
 
   return (
     <div className="rounded-lg border border-foreground/25 bg-card p-4">

@@ -4,6 +4,7 @@ import { SourceBadge } from "@/components/dashboard/SourceBadge";
 import { SESSION_RANGE_MIN_REFRESH_MS } from "@/lib/feed-policy";
 import { useSettings } from "@/lib/settings";
 import { useLiveSeries } from "@/lib/use-live-series";
+import { DAY_SHADES, NEWS_HIT_MINUTE, symbolSessions } from "@/lib/desk-sessions";
 import {
   calculateSessionRanges,
   currentDayBars,
@@ -55,6 +56,9 @@ export function SessionRangeChart({ ticker, symbol }: { ticker: string; symbol: 
   const y = (price: number) => TOP + ((upper - price) / (upper - lower)) * (HEIGHT - TOP - BOTTOM);
   const day = now ? easternDay(now) : "";
   const lastBar = bars[bars.length - 1];
+  const tracked = now ? symbolSessions(symbol, data?.candles ?? [], now) : null;
+  const asiaLevel = tracked?.windows.find((window) => window.id === "asia");
+  const londonLevel = tracked?.windows.find((window) => window.id === "london");
   const emptyMessage =
     isPending || !now
       ? "Loading today’s prices…"
@@ -146,6 +150,51 @@ export function SessionRangeChart({ ticker, symbol }: { ticker: string; symbol: 
           >
             TIME · ET
           </text>
+          {DAY_SHADES.map((shade) => (
+              <rect
+                key={shade.id}
+                x={x(shade.start)}
+                y={TOP}
+                width={Math.max(0, x(shade.end) - x(shade.start))}
+                height={HEIGHT - TOP - BOTTOM}
+                fill={shade.color}
+                opacity={0.12}
+              />
+            ))}
+          <line
+              x1={x(NEWS_HIT_MINUTE)}
+              x2={x(NEWS_HIT_MINUTE)}
+              y1={TOP}
+              y2={HEIGHT - BOTTOM}
+              stroke="var(--tag-high)"
+              strokeDasharray="4 3"
+            />
+          <text x={x(NEWS_HIT_MINUTE) + 4} y={TOP + 12} className="fill-foreground text-[10px]">
+            8:30 NEWS
+          </text>
+          {[
+            { name: "ASIA H", price: asiaLevel?.high ?? null },
+            { name: "ASIA L", price: asiaLevel?.low ?? null },
+            { name: "LON H", price: londonLevel?.high ?? null },
+            { name: "LON L", price: londonLevel?.low ?? null },
+          ].map((level) => {
+            if (level.price == null || level.price < lower || level.price > upper) return null;
+            return (
+              <g key={level.name}>
+                <line
+                  x1={LEFT}
+                  x2={WIDTH - RIGHT}
+                  y1={y(level.price)}
+                  y2={y(level.price)}
+                  stroke="var(--foreground)"
+                  strokeDasharray="2 3"
+                />
+                <text x={LEFT + 4} y={y(level.price) - 3} className="fill-foreground text-[10px]">
+                  {level.name}
+                </text>
+              </g>
+            );
+          })}
           {bars.length > 0 && (
             <path
               d={bars

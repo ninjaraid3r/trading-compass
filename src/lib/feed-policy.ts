@@ -9,6 +9,10 @@ export const BOND_MIN_REFRESH_MS = 60_000;
 export const SPARK_CACHE_MS = 20_000;
 export const CHART_CACHE_MS = 20_000;
 export const TREASURY_CACHE_MS = 60_000;
+export const OPTIONS_CACHE_MS = 45_000;
+export const OPTIONS_MIN_REFRESH_MS = 30_000;
+export const CALENDAR_CACHE_MS = 10 * 60_000;
+export const CALENDAR_MIN_REFRESH_MS = 5 * 60_000;
 
 export const REFRESH_SPEEDS = [
   { label: "15s", ms: 15_000 },
