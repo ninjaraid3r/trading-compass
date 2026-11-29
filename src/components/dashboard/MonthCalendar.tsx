@@ -1,174 +1,149 @@
 import { useMemo, useState } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
-import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
+import { useQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import { SourceBadge } from "@/components/dashboard/SourceBadge";
-import { getMonthEvents, TAG_STYLE, type DayEvent } from "@/lib/market-data";
+import { CALENDAR_MIN_REFRESH_MS, effectiveRefreshMs } from "@/lib/feed-policy";
+import { formatEastern } from "@/lib/format-time";
+import { getEconomicCalendar } from "@/lib/market-calendar.functions";
+import { isEightThirty, type CalendarEvent, type Impact } from "@/lib/economic-calendar";
+import { easternDateIso } from "@/lib/eastern-time";
+import { useSettings } from "@/lib/settings";
 
-const WEEKDAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
+const FILTERS = ["All", "High", "Medium", "Low"] as const;
 
-function TagBadge({ tag }: { tag: DayEvent["tag"] }) {
-  const style = TAG_STYLE[tag];
+function impactColor(impact: Impact): string {
+  if (impact === "High") return "var(--tag-high)";
+  if (impact === "Medium") return "var(--tag-medium)";
+  return "var(--tag-low)";
+}
+
+function EventRow({ event }: { event: CalendarEvent }) {
+  const news = isEightThirty(event.at);
   return (
-    <span
-      className="num neon-tag rounded-[4px] px-1.5 py-0.5 text-[0.85rem] leading-[1.1] font-bold"
-      style={{
-        color: style.color,
-        border: `1px solid color-mix(in oklab, ${style.color} 70%, transparent)`,
-        backgroundColor: `color-mix(in oklab, ${style.color} 14%, transparent)`,
-      }}
-      title={style.label}
+    <li
+      className={`grid grid-cols-1 gap-1 border-b border-foreground/10 py-2 sm:grid-cols-[120px_72px_1fr] ${
+        news ? "bg-[color-mix(in_oklab,var(--tag-high)_8%,transparent)]" : ""
+      }`}
     >
-      {tag}
-    </span>
+      <span className="num text-xs">{formatEastern(event.at)}</span>
+      <span
+        className="text-[0.65rem] font-bold tracking-[0.14em]"
+        style={{ color: impactColor(event.impact) }}
+      >
+        {event.impact.toUpperCase()}
+        {news ? " · 8:30" : ""}
+      </span>
+      <div>
+        <p className="text-sm font-semibold">{event.title}</p>
+        <p className="num text-[0.65rem] text-muted-foreground">
+          Forecast {event.forecast ?? "—"} · Previous {event.previous ?? "—"} · Actual{" "}
+          {event.actual ?? "—"}
+        </p>
+      </div>
+    </li>
   );
 }
 
-function DayCell({
-  day,
-  isToday,
-  events,
-}: {
-  day: number | null;
-  isToday: boolean;
-  events: DayEvent[];
-}) {
-  if (day === null) return <div className="min-h-[104px] rounded-md bg-foreground/[0.03]" />;
+export function useEconomicCalendar() {
+  const { settings } = useSettings();
+  const fetchCalendar = useServerFn(getEconomicCalendar);
+  const every = effectiveRefreshMs(settings.refreshMs, CALENDAR_MIN_REFRESH_MS);
+  return useQuery({
+    queryKey: ["us-calendar"],
+    queryFn: () => fetchCalendar(),
+    staleTime: every,
+    refetchInterval: settings.liveSync ? every : false,
+    refetchIntervalInBackground: false,
+  });
+}
 
-  const us = events.filter((e) => e.region === "US");
-  const tags = Array.from(new Set(us.map((e) => e.tag)));
-
+export function TodayEvents() {
+  const { data, isPending, isError } = useEconomicCalendar();
+  const today = useMemo(
+    () =>
+      data?.events.filter(
+        (event) => easternDateIso(new Date(event.at)) === easternDateIso(new Date()),
+      ) ?? [],
+    [data],
+  );
   return (
-    <HoverCard openDelay={80}>
-      <HoverCardTrigger asChild>
-        <div
-          className={`min-h-[104px] rounded-md border border-foreground/20 p-1.5 transition-colors hover:bg-foreground/5 ${
-            isToday ? "today-glow" : ""
-          }`}
-        >
-          <div className="num mb-1 flex items-center justify-between text-[0.7rem] font-semibold">
-            <span>{day}</span>
-            {us.length > 0 && <span className="text-muted-foreground">{us.length}</span>}
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {tags.map((t) => (
-              <TagBadge key={t} tag={t} />
-            ))}
-          </div>
-        </div>
-      </HoverCardTrigger>
-      <HoverCardContent className="w-80 border-foreground/30 bg-popover" align="start">
-        <p className="mb-2 text-xs font-bold tracking-[0.2em]">DAY {day} · US EVENTS</p>
-        {us.length === 0 && (
-          <p className="text-xs text-muted-foreground">No scheduled US releases.</p>
+    <div className="mt-4 border-t border-foreground/15 pt-3">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <p className="text-[0.65rem] font-bold tracking-[0.2em] text-muted-foreground">
+          TODAY’S US RELEASES · ET
+        </p>
+        {!isPending && (
+          <SourceBadge kind={isError || data?.status !== "ok" ? "unavailable" : "real"} />
         )}
-        <ul className="space-y-2">
-          {us.map((e, i) => (
-            <li key={i} className="flex gap-2">
-              <TagBadge tag={e.tag} />
-              <div className="min-w-0">
-                <p className="text-xs font-semibold">{e.title}</p>
-                <p className="num text-[0.65rem] text-muted-foreground">{e.time}</p>
-                <p className="text-[0.65rem] text-muted-foreground">{e.detail}</p>
-              </div>
-            </li>
-          ))}
-        </ul>
-      </HoverCardContent>
-    </HoverCard>
+      </div>
+      {isPending && <p className="text-xs text-muted-foreground">Loading today’s calendar…</p>}
+      {!isPending && today.length === 0 && (
+        <p className="text-xs text-muted-foreground">No USD releases on today’s feed.</p>
+      )}
+      <ul>
+        {today.map((event) => (
+          <EventRow key={event.id} event={event} />
+        ))}
+      </ul>
+    </div>
   );
 }
 
 export function MonthCalendar() {
-  const now = useMemo(() => new Date(), []);
-  const year = now.getFullYear();
-  const month = now.getMonth();
-  const events = useMemo(() => getMonthEvents(year, month), [year, month]);
-  const [open, setOpen] = useState(false);
-
-  const firstDow = new Date(year, month, 1).getDay();
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const cells: (number | null)[] = [
-    ...Array.from({ length: firstDow }, () => null),
-    ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
-  ];
-  while (cells.length % 7 !== 0) cells.push(null);
-
-  const worldNews = Object.entries(events).flatMap(([d, list]) =>
-    list.filter((e) => e.region === "WORLD").map((e) => ({ ...e, day: Number(d) })),
+  const { data, isPending, isError } = useEconomicCalendar();
+  const [filter, setFilter] = useState<(typeof FILTERS)[number]>("All");
+  const events = (data?.events ?? []).filter(
+    (event) => filter === "All" || event.impact === filter,
   );
+  const days = new Map<string, CalendarEvent[]>();
+  for (const event of events) {
+    const day = easternDateIso(new Date(event.at));
+    days.set(day, [...(days.get(day) ?? []), event]);
+  }
+  const unavailable = isError || data?.status === "unavailable";
 
   return (
     <section className="rounded-lg border border-foreground/25 bg-card p-5">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-xs tracking-[0.3em] text-muted-foreground">
-          {now.toLocaleDateString("en-US", { month: "long", year: "numeric" }).toUpperCase()} · US
-          ECONOMIC CALENDAR
-        </h2>
+        <h2 className="text-xs tracking-[0.3em] text-muted-foreground">US ECONOMIC CALENDAR</h2>
         <div className="flex flex-wrap items-center gap-2">
-          <SourceBadge kind="mock" />
-          <Dialog open={open} onOpenChange={setOpen}>
-            <DialogTrigger className="rounded-md border border-foreground px-3 py-1.5 text-[0.7rem] font-semibold tracking-[0.15em] transition-colors hover:bg-foreground hover:text-background">
-              WORLD NEWS & CURRENT AFFAIRS
-            </DialogTrigger>
-            <DialogContent className="max-h-[80vh] overflow-y-auto border-foreground/30 bg-popover sm:max-w-2xl">
-              <DialogHeader>
-                <DialogTitle className="tracking-[0.2em]">GLOBAL RELEASES & HEADLINES</DialogTitle>
-              </DialogHeader>
-              <ul className="space-y-3">
-                {worldNews.map((e, i) => (
-                  <li key={i} className="flex gap-3 border-b border-foreground/10 pb-3">
-                    <span className="num w-12 shrink-0 text-xs font-bold">
-                      {now.toLocaleDateString("en-US", { month: "short" })} {e.day}
-                    </span>
-                    <div>
-                      <p className="text-sm font-semibold">{e.title}</p>
-                      <p className="num text-[0.65rem] text-muted-foreground">{e.time}</p>
-                      <p className="text-xs text-muted-foreground">{e.detail}</p>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </DialogContent>
-          </Dialog>
+          {FILTERS.map((item) => (
+            <button
+              key={item}
+              type="button"
+              onClick={() => setFilter(item)}
+              aria-pressed={filter === item}
+              className={`rounded border px-2 py-1 text-[0.65rem] font-semibold tracking-[0.12em] ${
+                filter === item
+                  ? "border-foreground bg-foreground text-background"
+                  : "border-foreground/35"
+              }`}
+            >
+              {item.toUpperCase()}
+            </button>
+          ))}
+          {!isPending && <SourceBadge kind={unavailable ? "unavailable" : "real"} />}
         </div>
       </div>
-
-      <div className="mb-2 grid grid-cols-7 gap-1.5">
-        {WEEKDAYS.map((d) => (
-          <div key={d} className="text-center text-[0.6rem] tracking-[0.2em] text-muted-foreground">
-            {d}
-          </div>
-        ))}
-      </div>
-      <div className="grid grid-cols-7 gap-1.5">
-        {cells.map((d, i) => (
-          <DayCell
-            key={i}
-            day={d}
-            isToday={d === now.getDate()}
-            events={d ? (events[d] ?? []) : []}
-          />
-        ))}
-      </div>
-
-      <p className="mt-4 text-[0.65rem] text-muted-foreground">
-        Mock calendar. The badges are generated for the desk, not taken from a live economic release
-        feed.
-      </p>
-      <div className="mt-4 flex flex-wrap gap-3 border-t border-foreground/15 pt-3">
-        {(Object.keys(TAG_STYLE) as (keyof typeof TAG_STYLE)[]).map((t) => (
-          <span key={t} className="flex items-center gap-1.5 text-[0.65rem] text-muted-foreground">
-            <TagBadge tag={t} />
-            {TAG_STYLE[t].label}
-          </span>
-        ))}
-      </div>
+      {isPending && <p className="text-sm text-muted-foreground">Loading the economic calendar…</p>}
+      {unavailable && !isPending && (
+        <p className="text-sm">Calendar feed unavailable. No sample releases are shown.</p>
+      )}
+      {[...days.entries()].map(([day, list]) => (
+        <div key={day} className="mb-3">
+          <p className="num text-[0.7rem] font-bold tracking-[0.14em]">{day}</p>
+          <ul>
+            {list.map((event) => (
+              <EventRow key={event.id} event={event} />
+            ))}
+          </ul>
+        </div>
+      ))}
+      {data?.note && (
+        <p className="mt-4 border-t border-foreground/15 pt-3 text-[0.65rem] text-muted-foreground">
+          {data.note}
+        </p>
+      )}
     </section>
   );
 }

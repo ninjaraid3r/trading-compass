@@ -1,5 +1,6 @@
 const LABEL = {
   real: "REAL · DELAYED",
+  indicative: "INDICATIVE",
   mock: "MOCK",
   placeholder: "PLACEHOLDER",
   unavailable: "FEED UNAVAILABLE",
@@ -7,7 +8,7 @@ const LABEL = {
 
 export function SourceBadge({ kind }: { kind: keyof typeof LABEL }) {
   const tone =
-    kind === "real"
+    kind === "real" || kind === "indicative"
       ? "border-[var(--session-nyam)] text-[var(--session-nyam)]"
       : kind === "unavailable"
         ? "border-[var(--tag-high)] text-[var(--tag-high)]"
