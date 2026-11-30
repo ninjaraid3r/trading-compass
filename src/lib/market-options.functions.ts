@@ -5,9 +5,12 @@ import {
   analyzeChain,
   contractsFromAlpaca,
   contractsFromCboe,
+  contractsFromPolygon,
+  contractsFromTradier,
   emptyOptionsBoard,
   isOptionSymbol,
   underlyingIvFromCboe,
+  type ChainContract,
   type OptionSymbol,
   type OptionsBoard,
 } from "./options-chain";
@@ -64,7 +67,10 @@ async function fetchCboe(symbol: OptionSymbol): Promise<OptionsBoard> {
   });
 }
 
-async function fetchAlpaca(symbol: "SPY" | "QQQ"): Promise<OptionsBoard | null> {
+async function fetchAlpaca(
+  symbol: "SPY" | "QQQ",
+  feed: "opra" | "indicative",
+): Promise<OptionsBoard | null> {
   const key = process.env["ALPACA_API_KEY_ID"];
   const secret = process.env["ALPACA_API_SECRET_KEY"];
   if (!key || !secret) return null;
@@ -73,11 +79,11 @@ async function fetchAlpaca(symbol: "SPY" | "QQQ"): Promise<OptionsBoard | null> 
   if (spot == null) return null;
   const today = easternDateIso(new Date());
   const until = isoShift(today, 14);
-  const contracts = [];
+  const contracts: ChainContract[] = [];
   let pageToken = "";
   for (let page = 0; page < 4; page++) {
     const url = new URL(`https://data.alpaca.markets/v1beta1/options/snapshots/${symbol}`);
-    url.searchParams.set("feed", "indicative");
+    url.searchParams.set("feed", feed);
     url.searchParams.set("limit", "1000");
     url.searchParams.set("strike_price_gte", (spot * 0.9).toFixed(2));
     url.searchParams.set("strike_price_lte", (spot * 1.1).toFixed(2));
@@ -98,22 +104,107 @@ async function fetchAlpaca(symbol: "SPY" | "QQQ"): Promise<OptionsBoard | null> 
     if (typeof token !== "string" || token.length === 0) break;
     pageToken = token;
   }
-  if (!contracts.some((contract) => contract.openInterest > 0)) return null;
+  if (contracts.length === 0) return null;
+  if (feed === "indicative" && !contracts.some((contract) => contract.openInterest > 0))
+    return null;
   return analyzeChain({
     symbol,
     spot,
     asOf: new Date().toISOString(),
-    source: "alpaca-indicative",
+    source: feed === "opra" ? "alpaca-opra" : "alpaca-indicative",
     contracts,
+    now: new Date(),
+  });
+}
+
+function tradierDates(payload: unknown): string[] {
+  const root = payload && typeof payload === "object" ? (payload as Record<string, unknown>) : null;
+  const expirations = root?.["expirations"];
+  const box =
+    expirations && typeof expirations === "object"
+      ? (expirations as Record<string, unknown>)
+      : null;
+  const date = box?.["date"];
+  const list = Array.isArray(date) ? date : typeof date === "string" ? [date] : [];
+  return list.filter((item): item is string => typeof item === "string");
+}
+
+async function fetchTradier(symbol: "SPX" | "NDX"): Promise<OptionsBoard | null> {
+  const token = process.env["TRADIER_TOKEN"];
+  if (!token) return null;
+  const headers = { Authorization: `Bearer ${token}`, Accept: "application/json" };
+  const expirations = await fetch(
+    `https://api.tradier.com/v1/markets/options/expirations?symbol=${symbol}&includeAllRoots=true`,
+    { headers },
+  );
+  if (!expirations.ok) return null;
+  const today = easternDateIso(new Date());
+  const dates = tradierDates(await expirations.json())
+    .filter((date) => date >= today)
+    .slice(0, 4);
+  const contracts: ChainContract[] = [];
+  for (const date of dates) {
+    const chain = await fetch(
+      `https://api.tradier.com/v1/markets/options/chains?symbol=${symbol}&expiration=${date}&greeks=true`,
+      { headers },
+    );
+    if (!chain.ok) continue;
+    contracts.push(...contractsFromTradier(await chain.json()));
+  }
+  if (contracts.length === 0) return null;
+  const spot = (await getSparkPrints([YAHOO_SYMBOL[symbol]])).get(YAHOO_SYMBOL[symbol])?.price;
+  if (spot == null) return null;
+  const realtime = process.env["TRADIER_REALTIME"]?.trim().toLowerCase() === "live";
+  return analyzeChain({
+    symbol,
+    spot,
+    asOf: new Date().toISOString(),
+    source: realtime ? "tradier-realtime" : "tradier-delayed",
+    contracts,
+    now: new Date(),
+  });
+}
+
+async function fetchPolygon(symbol: "SPX" | "NDX"): Promise<OptionsBoard | null> {
+  const key = process.env["POLYGON_API_KEY"];
+  if (!key) return null;
+  const spot = (await getSparkPrints([YAHOO_SYMBOL[symbol]])).get(YAHOO_SYMBOL[symbol])?.price;
+  if (spot == null) return null;
+  const underlying = symbol === "SPX" ? "I:SPX" : "I:NDX";
+  const url = new URL(
+    `https://api.polygon.io/v3/snapshot/options/${encodeURIComponent(underlying)}`,
+  );
+  url.searchParams.set("limit", "250");
+  url.searchParams.set("strike_price.gte", String(Math.round(spot * 0.92)));
+  url.searchParams.set("strike_price.lte", String(Math.round(spot * 1.08)));
+  url.searchParams.set("apiKey", key);
+  const response = await fetch(url, { headers: { Accept: "application/json" } });
+  if (!response.ok) return null;
+  const parsed = contractsFromPolygon(await response.json());
+  if (parsed.contracts.length === 0) return null;
+  return analyzeChain({
+    symbol,
+    spot,
+    asOf: parsed.asOf ?? new Date().toISOString(),
+    source: "polygon-realtime",
+    contracts: parsed.contracts,
     now: new Date(),
   });
 }
 
 async function loadBoard(symbol: OptionSymbol): Promise<OptionsBoard> {
   try {
+    if (symbol === "SPX" || symbol === "NDX") {
+      const polygon = await fetchPolygon(symbol);
+      if (polygon && polygon.status === "ok") return polygon;
+      const tradier = await fetchTradier(symbol);
+      if (tradier && tradier.status === "ok") return tradier;
+    }
     if (symbol === "SPY" || symbol === "QQQ") {
-      const alpaca = await fetchAlpaca(symbol);
-      if (alpaca && alpaca.status === "ok") return alpaca;
+      const opra = await fetchAlpaca(symbol, "opra");
+      if (opra && opra.status === "ok") return opra;
+      const indicative = await fetchAlpaca(symbol, "indicative");
+      if (indicative && indicative.status === "ok") return indicative;
     }
     return await fetchCboe(symbol);
   } catch {
@@ -121,7 +212,7 @@ async function loadBoard(symbol: OptionSymbol): Promise<OptionsBoard> {
   }
 }
 
-/** Delayed Cboe chain for SPX and NDX. SPY and QQQ try Alpaca indicative first, then the Cboe chain. */
+/** SPX/NDX try Polygon, then Tradier, then the delayed Cboe chain. SPY/QQQ try Alpaca OPRA, then indicative, then Cboe. */
 export const getOptionsBoard = createServerFn({ method: "GET" })
   .inputValidator((input: { symbol: string }) => {
     if (!isOptionSymbol(input.symbol)) throw new Error("Unsupported options symbol");

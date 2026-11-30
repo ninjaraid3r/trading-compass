@@ -15,6 +15,7 @@ export type Settings = {
   showTrumpWire: boolean;
   showTrumpSpeech: boolean;
   showRail: boolean;
+  showTrading: boolean;
   liveSync: boolean;
   refreshMs: number;
 };
@@ -33,6 +34,7 @@ const DEFAULTS: Settings = {
   showTrumpWire: true,
   showTrumpSpeech: true,
   showRail: true,
+  showTrading: true,
   liveSync: true,
   refreshMs: DEFAULT_REFRESH_MS,
 };

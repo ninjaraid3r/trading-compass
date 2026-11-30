@@ -141,7 +141,8 @@ test("walls, flip, ratios, and the ATM straddle come from the chain", () => {
   assert.equal(board.status, "ok");
   assert.equal(board.callWall, 100);
   assert.equal(board.putWall, 95);
-  assert.equal(board.gammaFlip, 100);
+  assert.ok(board.gammaFlip != null && Math.abs(board.gammaFlip - 95.51153846153846) < 1e-9);
+  assert.equal(board.flips.length, 1);
   assert.equal(board.regime, "Positive gamma");
   assert.ok(board.putCallOi != null && board.putCallOi < 1);
   assert.equal(board.nearest?.label, "0DTE");

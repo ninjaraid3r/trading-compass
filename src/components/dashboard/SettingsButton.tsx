@@ -47,8 +47,9 @@ const GROUPS: { title: string; rows: Row[] }[] = [
       {
         key: "showSpx",
         label: "SPX & options flow",
-        hint: "Live candles and delayed SPX walls",
+        hint: "Live candles, walls, and the strike ladder",
       },
+      { key: "showTrading", label: "Order ticket", hint: "Alpaca paper or live orders" },
       { key: "showSymbols", label: "NQ · ES · YM charts", hint: "Coloured candle comparison row" },
       { key: "showBonds", label: "Bonds vs yields", hint: "Treasury par curve and CME futures" },
       {

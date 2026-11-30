@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   CandlestickSeries,
+  LineStyle,
   createChart,
   type IChartApi,
   type IPriceLine,
@@ -12,6 +13,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { getIntradayCandles, getSpxWeek, tickCandle, type Candle } from "@/lib/market-data";
 import { effectiveRefreshMs, OPTIONS_MIN_REFRESH_MS } from "@/lib/feed-policy";
 import { getOptionsBoard } from "@/lib/market-options.functions";
+import { gammaRegions } from "@/lib/options-chain";
 import { useLiveSeries } from "@/lib/use-live-series";
 import { useSettings } from "@/lib/settings";
 import { SessionRangeChart } from "./SessionRangeChart";
@@ -96,8 +98,12 @@ export function SpxChart({
   intervalSec?: number;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const chartRef = useRef<IChartApi | null>(null);
   const seriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
   const linesRef = useRef<IPriceLine[]>([]);
+  const [bands, setBands] = useState<
+    { top: number; height: number; tone: "positive" | "negative" }[]
+  >([]);
   const { settings } = useSettings();
   const live = settings.liveSync;
   const refreshMs = settings.refreshMs;
@@ -113,8 +119,16 @@ export function SpxChart({
     refetchInterval: live ? every : false,
     refetchIntervalInBackground: false,
   });
-  const callWall = options.data?.status === "ok" ? options.data.callWall : null;
-  const putWall = options.data?.status === "ok" ? options.data.putWall : null;
+  const board = options.data?.status === "ok" ? options.data : null;
+  const levelKey = board
+    ? [
+        board.callWallOi,
+        board.putWallOi,
+        board.callWallVol,
+        board.putWallVol,
+        board.flips.map((flip) => flip.strike).join(","),
+      ]
+    : [];
 
   useEffect(() => {
     if (!ref.current) return;
@@ -128,11 +142,10 @@ export function SpxChart({
         ? getSpxWeek(new Date())
         : getIntradayCandles(new Date(), intervalSec, 90, 5720);
     const candles = normalize(real && data ? data.candles : showMock ? fallback : []);
-
     const series = chart.addSeries(CandlestickSeries, { ...BLACK_CANDLES });
     series.setData(candles.map((c) => ({ ...c, time: c.time as UTCTimestamp })));
     seriesRef.current = series;
-
+    chartRef.current = chart;
     chart.timeScale().fitContent();
     const stopLive =
       showMock && live && candles.length > 0
@@ -147,6 +160,7 @@ export function SpxChart({
       ro.disconnect();
       chart.remove();
       seriesRef.current = null;
+      chartRef.current = null;
       linesRef.current = [];
     };
   }, [live, refreshMs, real, showMock, data, intervalSec]);
@@ -154,33 +168,73 @@ export function SpxChart({
   useEffect(() => {
     const series = seriesRef.current;
     if (!series) return;
-    linesRef.current.forEach((l) => series.removePriceLine(l));
+    linesRef.current.forEach((line) => series.removePriceLine(line));
     linesRef.current = [];
-    if (!showWalls || callWall == null || putWall == null) return;
-    linesRef.current = [
-      series.createPriceLine({
-        price: callWall,
-        color: CALL_WALL_COLOR,
-        lineWidth: 2,
-        title: `CALL WALL ${callWall}`,
-        axisLabelVisible: true,
+    if (!showWalls || !board) {
+      setBands([]);
+      return;
+    }
+    const add = (price: number | null, title: string, color: string, dashed = false) => {
+      if (price == null) return;
+      linesRef.current.push(
+        series.createPriceLine({
+          price,
+          color,
+          lineWidth: 2,
+          lineStyle: dashed ? LineStyle.Dashed : LineStyle.Solid,
+          title,
+          axisLabelVisible: true,
+        }),
+      );
+    };
+    add(board.callWallOi, `CALL WALL (OI) ${board.callWallOi ?? ""}`, CALL_WALL_COLOR);
+    add(board.putWallOi, `PUT WALL (OI) ${board.putWallOi ?? ""}`, PUT_WALL_COLOR);
+    if (board.callWallVol !== board.callWallOi)
+      add(board.callWallVol, `CALL WALL (VOL) ${board.callWallVol ?? ""}`, CALL_WALL_COLOR, true);
+    if (board.putWallVol !== board.putWallOi)
+      add(board.putWallVol, `PUT WALL (VOL) ${board.putWallVol ?? ""}`, PUT_WALL_COLOR, true);
+    for (const flip of board.flips)
+      add(flip.strike, `GAMMA FLIP ${flip.strike.toFixed(2)}`, BLACK, true);
+    const height = ref.current?.clientHeight ?? 0;
+    const high = height ? series.coordinateToPrice(0) : null;
+    const low = height ? series.coordinateToPrice(height) : null;
+    if (high == null || low == null) {
+      setBands([]);
+      return;
+    }
+    setBands(
+      gammaRegions(board.flips, Math.min(low, high), Math.max(low, high)).flatMap((region) => {
+        const yHigh = series.priceToCoordinate(region.high);
+        const yLow = series.priceToCoordinate(region.low);
+        if (yHigh == null || yLow == null) return [];
+        return [{ top: Math.min(yHigh, yLow), height: Math.abs(yLow - yHigh), tone: region.tone }];
       }),
-      series.createPriceLine({
-        price: putWall,
-        color: PUT_WALL_COLOR,
-        lineWidth: 2,
-        title: `PUT WALL ${putWall}`,
-        axisLabelVisible: true,
-      }),
-    ];
-  }, [showWalls, callWall, putWall, data, intervalSec]);
+    );
+  }, [showWalls, board, data, intervalSec, levelKey.join("|")]);
 
   return (
     <div className="w-full">
       <div className="mb-2 flex justify-end">
         {isPending ? null : <SourceBadge kind={real ? "real" : "mock"} />}
       </div>
-      <div ref={ref} className="w-full" />
+      <div className="relative w-full">
+        <div ref={ref} className="w-full" />
+        {showWalls &&
+          bands.map((band) => (
+            <div
+              key={`${band.tone}-${band.top.toFixed(1)}`}
+              className="pointer-events-none absolute left-0 right-12"
+              style={{
+                top: band.top,
+                height: band.height,
+                backgroundColor:
+                  band.tone === "positive"
+                    ? "color-mix(in oklab, var(--up) 12%, transparent)"
+                    : "color-mix(in oklab, var(--down) 12%, transparent)",
+              }}
+            />
+          ))}
+      </div>
     </div>
   );
 }
