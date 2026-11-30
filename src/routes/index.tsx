@@ -12,6 +12,7 @@ import { MarketPositioning } from "@/components/dashboard/MarketPositioning";
 import { SeasonalityPanel } from "@/components/dashboard/SeasonalityPanel";
 import { TrumpWire } from "@/components/dashboard/TrumpWire";
 import { SettingsButton } from "@/components/dashboard/SettingsButton";
+import { TradeTicket } from "@/components/dashboard/TradeTicket";
 import { SessionRangeChart } from "@/components/dashboard/SessionRangeChart";
 import { Button } from "@/components/ui/button";
 import { SettingsProvider, useSettings } from "@/lib/settings";
@@ -123,6 +124,8 @@ function DashboardBody() {
             </div>
           </section>
         )}
+
+        {settings.showTrading && <TradeTicket />}
 
         {settings.showSymbols && (
           <section className="rounded-lg border border-foreground/25 bg-card p-5">

@@ -18,6 +18,48 @@ export type ChainContract = {
 
 export type GexStrike = { strike: number; callGex: number; putGex: number; netGex: number };
 
+export type StrikeRow = {
+  strike: number;
+  callOi: number;
+  putOi: number;
+  callVolume: number;
+  putVolume: number;
+  callGex: number;
+  putGex: number;
+  netGex: number;
+};
+
+export type VolumeStrike = { strike: number; value: number };
+
+/** Interpolated zero of cumulative net gamma. `below` is the sign under the level. */
+export type GammaFlipLevel = {
+  strike: number;
+  below: "positive" | "negative";
+  above: "positive" | "negative";
+};
+
+export type ExpiryLadder = {
+  expiration: string;
+  rows: StrikeRow[];
+  flips: GammaFlipLevel[];
+  callWallOi: number | null;
+  putWallOi: number | null;
+  callWallVol: number | null;
+  putWallVol: number | null;
+  topCallVolume: VolumeStrike[];
+  topPutVolume: VolumeStrike[];
+};
+
+export type OptionsFeed =
+  | "cboe-delayed"
+  | "alpaca-indicative"
+  | "alpaca-opra"
+  | "tradier-delayed"
+  | "tradier-realtime"
+  | "polygon-realtime";
+
+export type DataFreshness = "realtime" | "delayed";
+
 export type MoveEstimate = {
   expiration: string;
   label: string;
@@ -29,12 +71,20 @@ export type MoveEstimate = {
 export type OptionsBoard = {
   status: "ok" | "unavailable";
   symbol: OptionSymbol;
-  source: "cboe-delayed" | "alpaca-indicative" | null;
+  source: OptionsFeed | null;
+  freshness: DataFreshness;
   asOf: string | null;
   spot: number | null;
   callWall: number | null;
   putWall: number | null;
+  callWallOi: number | null;
+  putWallOi: number | null;
+  callWallVol: number | null;
+  putWallVol: number | null;
+  topCallVolume: VolumeStrike[];
+  topPutVolume: VolumeStrike[];
   gammaFlip: number | null;
+  flips: GammaFlipLevel[];
   netGexMillions: number | null;
   regime: "Positive gamma" | "Negative gamma" | null;
   putCallOi: number | null;
@@ -43,6 +93,7 @@ export type OptionsBoard = {
   nearest: MoveEstimate | null;
   weekly: MoveEstimate | null;
   strikes: GexStrike[];
+  ladders: ExpiryLadder[];
   note: string;
 };
 
@@ -209,11 +260,121 @@ function estimateMove(
   return { expiration, label, points, percent: (points / spot) * 100, method: "iv" };
 }
 
+/** Zero crossings of cumulative net GEX, linearly interpolated between strikes. */
+export function interpolateGammaFlips(
+  points: { strike: number; netGex: number }[],
+): GammaFlipLevel[] {
+  const rows = points
+    .filter((point) => Number.isFinite(point.strike) && Number.isFinite(point.netGex))
+    .sort((a, b) => a.strike - b.strike);
+  const flips: GammaFlipLevel[] = [];
+  let cumulative = 0;
+  let previousStrike: number | null = null;
+  for (const row of rows) {
+    const previous = cumulative;
+    cumulative += row.netGex;
+    if (previousStrike == null || previous === 0) {
+      previousStrike = row.strike;
+      continue;
+    }
+    const crossed = (previous < 0 && cumulative > 0) || (previous > 0 && cumulative < 0);
+    const landed = cumulative === 0;
+    if (crossed || landed) {
+      const span = row.strike - previousStrike;
+      const weight = Math.abs(previous) + Math.abs(cumulative);
+      const fraction = weight === 0 ? 1 : Math.abs(previous) / weight;
+      const below = previous < 0 ? "negative" : "positive";
+      flips.push({
+        strike: previousStrike + span * fraction,
+        below,
+        above: landed
+          ? below === "negative"
+            ? "positive"
+            : "negative"
+          : cumulative < 0
+            ? "negative"
+            : "positive",
+      });
+    }
+    previousStrike = row.strike;
+  }
+  return flips;
+}
+
+export function gammaRegions(
+  flips: GammaFlipLevel[],
+  low: number,
+  high: number,
+): { low: number; high: number; tone: "positive" | "negative" }[] {
+  if (!(high > low) || flips.length === 0) return [];
+  const sorted = [...flips].sort((a, b) => a.strike - b.strike);
+  const regions: { low: number; high: number; tone: "positive" | "negative" }[] = [];
+  const first = sorted[0]!;
+  if (first.strike > low)
+    regions.push({ low, high: Math.min(high, first.strike), tone: first.below });
+  for (let index = 0; index < sorted.length; index++) {
+    const flip = sorted[index]!;
+    const start = Math.max(low, flip.strike);
+    const end = index + 1 < sorted.length ? Math.min(high, sorted[index + 1]!.strike) : high;
+    if (end > start) regions.push({ low: start, high: end, tone: flip.above });
+  }
+  return regions.filter((region) => region.high > region.low);
+}
+
+export function selectVolumeWalls(
+  rows: { strike: number; callVolume: number; putVolume: number }[],
+): {
+  callWall: number | null;
+  putWall: number | null;
+  topCalls: VolumeStrike[];
+  topPuts: VolumeStrike[];
+} {
+  const topCalls = rows
+    .filter((row) => row.callVolume > 0)
+    .sort((a, b) => b.callVolume - a.callVolume || a.strike - b.strike)
+    .slice(0, 3)
+    .map((row) => ({ strike: row.strike, value: row.callVolume }));
+  const topPuts = rows
+    .filter((row) => row.putVolume > 0)
+    .sort((a, b) => b.putVolume - a.putVolume || a.strike - b.strike)
+    .slice(0, 3)
+    .map((row) => ({ strike: row.strike, value: row.putVolume }));
+  return {
+    callWall: topCalls[0]?.strike ?? null,
+    putWall: topPuts[0]?.strike ?? null,
+    topCalls,
+    topPuts,
+  };
+}
+
+export function selectOiWalls(rows: { strike: number; callOi: number; putOi: number }[]): {
+  callWall: number | null;
+  putWall: number | null;
+} {
+  const calls = rows
+    .filter((row) => row.callOi > 0)
+    .sort((a, b) => b.callOi - a.callOi || a.strike - b.strike);
+  const puts = rows
+    .filter((row) => row.putOi > 0)
+    .sort((a, b) => b.putOi - a.putOi || a.strike - b.strike);
+  return { callWall: calls[0]?.strike ?? null, putWall: puts[0]?.strike ?? null };
+}
+
+export function freshnessOf(source: OptionsFeed): DataFreshness {
+  return source === "alpaca-opra" || source === "polygon-realtime" || source === "tradier-realtime"
+    ? "realtime"
+    : "delayed";
+}
+
+export function freshnessLabel(freshness: DataFreshness): string {
+  return freshness === "realtime" ? "REALTIME" : "DELAYED ~15m";
+}
+
 export function analyzeChain(input: {
   symbol: OptionSymbol;
   spot: number;
   asOf: string | null;
-  source: "cboe-delayed" | "alpaca-indicative";
+  source: OptionsFeed;
   contracts: ChainContract[];
   now: Date;
   underlyingIv?: number | null;
@@ -280,22 +441,6 @@ export function analyzeChain(input: {
     (best, row) => (!best || row.putGex > best.putGex ? row : best),
     null,
   );
-  let cumulative = 0;
-  let gammaFlip: number | null = null;
-  let flipDistance = Infinity;
-  for (const row of strikes) {
-    const previous = cumulative;
-    cumulative += row.netGex;
-    if (previous === 0) continue;
-    const crossed =
-      cumulative === 0 || (previous < 0 && cumulative > 0) || (previous > 0 && cumulative < 0);
-    if (!crossed) continue;
-    const distance = Math.abs(row.strike - input.spot);
-    if (distance < flipDistance) {
-      flipDistance = distance;
-      gammaFlip = row.strike;
-    }
-  }
   const net = strikes.reduce((sum, row) => sum + row.netGex, 0);
   const expirations = [...new Set(live.map((contract) => contract.expiration))].sort();
   const nearestExp = expirations[0] ?? null;
@@ -334,6 +479,84 @@ export function analyzeChain(input: {
   const atmIvs = atmPair
     .filter((contract) => contract.strike === atmStrike && contract.iv != null)
     .map((contract) => contract.iv!);
+  const aggregateRows: StrikeRow[] = [...byStrike.entries()]
+    .map(([strike, row]) => ({
+      strike,
+      callOi: row.callOi,
+      putOi: row.putOi,
+      callVolume: row.callVol,
+      putVolume: row.putVol,
+      callGex: row.callGex,
+      putGex: row.putGex,
+      netGex: row.callGex - row.putGex,
+    }))
+    .sort((a, b) => a.strike - b.strike);
+  const oiWalls = selectOiWalls(aggregateRows);
+  const volWalls = selectVolumeWalls(aggregateRows);
+  const flips = interpolateGammaFlips(
+    aggregateRows.map((row) => ({ strike: row.strike, netGex: row.netGex })),
+  );
+  const gammaFlip =
+    flips.reduce<GammaFlipLevel | null>((best, flip) => {
+      if (!best) return flip;
+      return Math.abs(flip.strike - input.spot) < Math.abs(best.strike - input.spot) ? flip : best;
+    }, null)?.strike ?? null;
+  const ladderExpirations = expirations.slice(0, 8);
+  const ladders: ExpiryLadder[] = ladderExpirations.map((expiration) => {
+    const bucket = new Map<number, StrikeRow>();
+    for (const contract of live) {
+      if (contract.expiration !== expiration) continue;
+      if (Math.abs(contract.strike - input.spot) / input.spot > 0.08) continue;
+      const row = bucket.get(contract.strike) ?? {
+        strike: contract.strike,
+        callOi: 0,
+        putOi: 0,
+        callVolume: 0,
+        putVolume: 0,
+        callGex: 0,
+        putGex: 0,
+        netGex: 0,
+      };
+      const gex =
+        contract.gamma != null && contract.gamma > 0 && contract.openInterest > 0
+          ? contractGex(contract.gamma, contract.openInterest, input.spot)
+          : 0;
+      if (contract.right === "C") {
+        row.callOi += contract.openInterest;
+        row.callVolume += contract.volume;
+        row.callGex += gex;
+      } else {
+        row.putOi += contract.openInterest;
+        row.putVolume += contract.volume;
+        row.putGex += gex;
+      }
+      row.netGex = row.callGex - row.putGex;
+      bucket.set(contract.strike, row);
+    }
+    const rows = [...bucket.values()]
+      .filter(
+        (row) =>
+          row.callOi > 0 ||
+          row.putOi > 0 ||
+          row.callVolume > 0 ||
+          row.putVolume > 0 ||
+          row.netGex !== 0,
+      )
+      .sort((a, b) => a.strike - b.strike);
+    const ladderOi = selectOiWalls(rows);
+    const ladderVol = selectVolumeWalls(rows);
+    return {
+      expiration,
+      rows,
+      flips: interpolateGammaFlips(rows.map((row) => ({ strike: row.strike, netGex: row.netGex }))),
+      callWallOi: ladderOi.callWall,
+      putWallOi: ladderOi.putWall,
+      callWallVol: ladderVol.callWall,
+      putWallVol: ladderVol.putWall,
+      topCallVolume: ladderVol.topCalls,
+      topPutVolume: ladderVol.topPuts,
+    };
+  });
   const nearSpot = strikes
     .filter((row) => Math.abs(row.strike - input.spot) / input.spot <= 0.03)
     .sort((a, b) => Math.abs(a.strike - input.spot) - Math.abs(b.strike - input.spot))
@@ -344,11 +567,19 @@ export function analyzeChain(input: {
     status: usable ? "ok" : "unavailable",
     symbol: input.symbol,
     source: input.source,
+    freshness: freshnessOf(input.source),
     asOf: input.asOf,
     spot: input.spot,
     callWall: callWall && callWall.callGex > 0 ? callWall.strike : null,
     putWall: putWall && putWall.putGex > 0 ? putWall.strike : null,
+    callWallOi: oiWalls.callWall,
+    putWallOi: oiWalls.putWall,
+    callWallVol: volWalls.callWall,
+    putWallVol: volWalls.putWall,
+    topCallVolume: volWalls.topCalls,
+    topPutVolume: volWalls.topPuts,
     gammaFlip,
+    flips,
     netGexMillions: strikes.length ? net / 1_000_000 : null,
     regime: strikes.length ? (net >= 0 ? "Positive gamma" : "Negative gamma") : null,
     putCallOi: callOi > 0 ? putOi / callOi : null,
@@ -359,6 +590,7 @@ export function analyzeChain(input: {
     nearest,
     weekly,
     strikes: nearSpot,
+    ladders: ladders.filter((ladder) => ladder.rows.length > 0),
     note: OPTIONS_NOTE,
   };
 }
@@ -390,16 +622,118 @@ export function contractsFromAlpaca(payload: unknown): ChainContract[] {
   return contracts;
 }
 
+function occUnderlying(root: string): "SPY" | "QQQ" | null {
+  if (root === "SPX" || root === "SPXW" || root === "NDX" || root === "NDXP") return null;
+  if (root.endsWith("SPY")) return "SPY";
+  if (root.endsWith("QQQ")) return "QQQ";
+  return null;
+}
+
+/** Equity underlyings Alpaca can trade. Index options return null. */
+export function tradableOptionUnderlying(symbol: string): "SPY" | "QQQ" | null {
+  const match = /^([A-Z0-9]+)(\d{6})([CP])(\d{8})$/.exec(symbol.trim());
+  if (!match) return null;
+  return occUnderlying(match[1]!);
+}
+
+export function contractsFromTradier(payload: unknown): ChainContract[] {
+  const root = asRecord(payload);
+  const options = asRecord(root?.["options"]);
+  const raw = options?.["option"];
+  const list = Array.isArray(raw) ? raw : raw ? [raw] : [];
+  const contracts: ChainContract[] = [];
+  for (const item of list) {
+    const row = asRecord(item);
+    if (!row) continue;
+    const expiration = typeof row["expiration_date"] === "string" ? row["expiration_date"] : null;
+    const rightRaw = typeof row["option_type"] === "string" ? row["option_type"].toLowerCase() : "";
+    const strike = num(row["strike_price"]) ?? num(row["strike"]);
+    if (!expiration || (rightRaw !== "call" && rightRaw !== "put") || strike == null) continue;
+    const greeks = asRecord(row["greeks"]);
+    const iv = decimalIv(
+      num(greeks?.["mid_iv"]) ?? num(greeks?.["smv_vol"]) ?? num(row["implied_volatility"]),
+    );
+    contracts.push({
+      expiration,
+      right: rightRaw === "call" ? "C" : "P",
+      strike,
+      bid: num(row["bid"]) ?? 0,
+      ask: num(row["ask"]) ?? 0,
+      theo: null,
+      iv,
+      gamma: num(greeks?.["gamma"]),
+      openInterest: num(row["open_interest"]) ?? 0,
+      volume: num(row["volume"]) ?? 0,
+    });
+  }
+  return contracts;
+}
+
+export function contractsFromPolygon(payload: unknown): {
+  contracts: ChainContract[];
+  asOf: string | null;
+} {
+  const root = asRecord(payload);
+  const results = root?.["results"];
+  const list = Array.isArray(results) ? results : [];
+  const contracts: ChainContract[] = [];
+  let latest = 0;
+  for (const item of list) {
+    const row = asRecord(item);
+    const details = asRecord(row?.["details"]);
+    if (!details) continue;
+    const expiration =
+      typeof details["expiration_date"] === "string" ? details["expiration_date"] : null;
+    const contractType =
+      typeof details["contract_type"] === "string" ? details["contract_type"].toLowerCase() : "";
+    const strike = num(details["strike_price"]);
+    if (!expiration || (contractType !== "call" && contractType !== "put") || strike == null)
+      continue;
+    const greeks = asRecord(row?.["greeks"]);
+    const quote = asRecord(row?.["last_quote"]);
+    const day = asRecord(row?.["day"]);
+    const updated = num(quote?.["last_updated"]);
+    if (updated != null && updated > latest) latest = updated;
+    contracts.push({
+      expiration,
+      right: contractType === "call" ? "C" : "P",
+      strike,
+      bid: num(quote?.["bid"]) ?? 0,
+      ask: num(quote?.["ask"]) ?? 0,
+      theo: null,
+      iv: decimalIv(num(row?.["implied_volatility"])),
+      gamma: num(greeks?.["gamma"]),
+      openInterest: num(row?.["open_interest"]) ?? 0,
+      volume: num(day?.["volume"]) ?? 0,
+    });
+  }
+  let asOf: string | null = null;
+  if (latest > 0) {
+    const millis = latest > 1e15 ? latest / 1e6 : latest > 1e12 ? latest / 1e3 : latest;
+    const date = new Date(millis);
+    asOf = Number.isNaN(date.getTime()) ? null : date.toISOString();
+  }
+  return { contracts, asOf };
+}
+
 export function emptyOptionsBoard(symbol: OptionSymbol): OptionsBoard {
   return {
     status: "unavailable",
     symbol,
     source: null,
+    freshness: "delayed",
     asOf: null,
     spot: null,
     callWall: null,
     putWall: null,
+    callWallOi: null,
+    putWallOi: null,
+    callWallVol: null,
+    putWallVol: null,
+    topCallVolume: [],
+    topPutVolume: [],
     gammaFlip: null,
+    flips: [],
     netGexMillions: null,
     regime: null,
     putCallOi: null,
@@ -408,8 +742,7 @@ export function emptyOptionsBoard(symbol: OptionSymbol): OptionsBoard {
     nearest: null,
     weekly: null,
     strikes: [],
+    ladders: [],
     note: OPTIONS_NOTE,
   };
 }
-
-export { addDaysIso };

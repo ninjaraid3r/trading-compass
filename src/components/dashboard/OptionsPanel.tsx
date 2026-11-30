@@ -5,7 +5,13 @@ import { SourceBadge } from "@/components/dashboard/SourceBadge";
 import { effectiveRefreshMs, OPTIONS_MIN_REFRESH_MS } from "@/lib/feed-policy";
 import { formatEastern } from "@/lib/format-time";
 import { getOptionsBoard } from "@/lib/market-options.functions";
-import { OPTION_SYMBOLS, type MoveEstimate, type OptionSymbol } from "@/lib/options-chain";
+import {
+  OPTION_SYMBOLS,
+  freshnessLabel,
+  type MoveEstimate,
+  type OptionSymbol,
+} from "@/lib/options-chain";
+import { StrikeButterfly } from "@/components/dashboard/StrikeButterfly";
 import { useSettings } from "@/lib/settings";
 
 function Stat({ label, value, color }: { label: string; value: string; color?: string }) {
@@ -45,7 +51,6 @@ export function OptionsPanel() {
     refetchIntervalInBackground: false,
   });
   const unavailable = isError || data?.status === "unavailable";
-  const maxGex = Math.max(1, ...(data?.strikes.map((row) => Math.abs(row.netGex)) ?? [1]));
 
   return (
     <div>
@@ -57,16 +62,17 @@ export function OptionsPanel() {
               {formatEastern(data.asOf)}
             </span>
           )}
-          {!isPending && (
-            <SourceBadge
-              kind={
-                unavailable
-                  ? "unavailable"
-                  : data?.source === "alpaca-indicative"
-                    ? "indicative"
-                    : "real"
-              }
-            />
+          {!isPending && unavailable && <SourceBadge kind="unavailable" />}
+          {data && !unavailable && (
+            <span
+              className={`rounded border px-2 py-1 text-[0.6rem] font-bold tracking-[0.16em] ${
+                data.freshness === "realtime"
+                  ? "border-[var(--session-nyam)] text-[var(--session-nyam)]"
+                  : "border-foreground/40 text-muted-foreground"
+              }`}
+            >
+              {freshnessLabel(data.freshness)}
+            </span>
           )}
         </div>
       </div>
@@ -123,12 +129,20 @@ export function OptionsPanel() {
               color={data.regime === "Positive gamma" ? "var(--up)" : "var(--down)"}
             />
             <Stat
-              label="CALL WALL"
-              value={data.callWall == null ? "—" : data.callWall.toLocaleString("en-US")}
+              label="CALL WALL (OI)"
+              value={data.callWallOi == null ? "—" : data.callWallOi.toLocaleString("en-US")}
             />
             <Stat
-              label="PUT WALL"
-              value={data.putWall == null ? "—" : data.putWall.toLocaleString("en-US")}
+              label="PUT WALL (OI)"
+              value={data.putWallOi == null ? "—" : data.putWallOi.toLocaleString("en-US")}
+            />
+            <Stat
+              label="CALL WALL (VOL)"
+              value={data.callWallVol == null ? "—" : data.callWallVol.toLocaleString("en-US")}
+            />
+            <Stat
+              label="PUT WALL (VOL)"
+              value={data.putWallVol == null ? "—" : data.putWallVol.toLocaleString("en-US")}
             />
             <Stat
               label="GAMMA FLIP"
@@ -145,29 +159,7 @@ export function OptionsPanel() {
             />
             <Stat label="EXPECTED MOVE WEEKLY" value={moveLabel(data.weekly)} />
           </div>
-          {data.strikes.length > 0 && (
-            <div className="mt-4">
-              <p className="mb-2 text-[0.6rem] tracking-[0.2em] text-muted-foreground">
-                NET GEX BY STRIKE · NEAR SPOT
-              </p>
-              <div className="flex items-end gap-1">
-                {data.strikes.map((row) => (
-                  <div key={row.strike} className="flex min-w-0 flex-1 flex-col items-center gap-1">
-                    <div
-                      className="w-full rounded-sm"
-                      style={{
-                        height: `${Math.max(8, (Math.abs(row.netGex) / maxGex) * 48)}px`,
-                        backgroundColor: row.netGex >= 0 ? "var(--up)" : "var(--down)",
-                        opacity: 0.75,
-                      }}
-                      title={`${row.strike} ${row.netGex >= 0 ? "+" : ""}${(row.netGex / 1_000_000).toFixed(2)}M`}
-                    />
-                    <span className="num text-[0.55rem] text-muted-foreground">{row.strike}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
+          <StrikeButterfly spot={data.spot} ladders={data.ladders} />
         </>
       )}
       <p className="mt-3 text-[0.65rem] text-muted-foreground">
