@@ -5,6 +5,7 @@ import { SESSION_RANGE_MIN_REFRESH_MS } from "@/lib/feed-policy";
 import { useSettings } from "@/lib/settings";
 import { useLiveSeries } from "@/lib/use-live-series";
 import { DAY_SHADES, NEWS_HIT_MINUTE, symbolSessions } from "@/lib/desk-sessions";
+import { sessionBoard } from "@/lib/intraday-sessions";
 import {
   calculateSessionRanges,
   currentDayBars,
@@ -59,6 +60,7 @@ export function SessionRangeChart({ ticker, symbol }: { ticker: string; symbol: 
   const tracked = now ? symbolSessions(symbol, data?.candles ?? [], now) : null;
   const asiaLevel = tracked?.windows.find((window) => window.id === "asia");
   const londonLevel = tracked?.windows.find((window) => window.id === "london");
+  const priorLevels = now ? sessionBoard(data?.candles ?? [], now).filter((session) => session.status === "live") : [];
   const emptyMessage =
     isPending || !now
       ? "Loading today’s prices…"
@@ -177,6 +179,10 @@ export function SessionRangeChart({ ticker, symbol }: { ticker: string; symbol: 
             { name: "ASIA L", price: asiaLevel?.low ?? null },
             { name: "LON H", price: londonLevel?.high ?? null },
             { name: "LON L", price: londonLevel?.low ?? null },
+            ...priorLevels.flatMap((session) => [
+              { name: `${session.label} PRIOR H`, price: session.priorHigh },
+              { name: `${session.label} PRIOR L`, price: session.priorLow },
+            ]),
           ].map((level) => {
             if (level.price == null || level.price < lower || level.price > upper) return null;
             return (

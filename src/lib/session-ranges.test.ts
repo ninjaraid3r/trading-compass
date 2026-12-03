@@ -33,13 +33,13 @@ describe("daily session ranges", () => {
     assert.equal(ranges.find((range) => range.id === "ASIA-AM")?.points, 10);
     assert.equal(ranges.find((range) => range.id === "ASIA-PM")?.points, 30);
   });
-  test("power hour and MOC overlap from 3:50 to 4 PM", () => {
+  test("power hour sits inside NY PM through 4 PM", () => {
     const ranges = calculateSessionRanges([
       bar("2026-10-09T15:49:00-04:00", 200, 100), bar("2026-10-09T15:50:00-04:00", 160, 140),
       bar("2026-10-09T16:00:00-04:00", 999, 1),
     ], now);
     assert.equal(ranges.find((range) => range.id === "POWERHOUR")?.points, 100);
-    assert.equal(ranges.find((range) => range.id === "MOC")?.points, 20);
+    assert.equal(ranges.find((range) => range.id === "NYPM")?.points, 100);
   });
   test("empty day has no invented levels and midnight resets completed ranges", () => {
     const ranges = calculateSessionRanges([bar("2026-10-09T10:00:00-04:00", 200, 100)], new Date("2026-10-10T00:00:00-04:00"));

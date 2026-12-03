@@ -21,6 +21,7 @@ export type TradingPosition = {
   qty: string;
   side: string;
   marketValue: number | null;
+  currentPrice: number | null;
   unrealizedPl: number | null;
   assetClass: string;
 };
@@ -32,6 +33,8 @@ export type TradingOrder = {
   qty: string;
   type: string;
   limitPrice: string | null;
+  filledAvgPrice: string | null;
+  filledQty: string | null;
   timeInForce: string;
   status: string;
   submittedAt: string | null;
@@ -91,6 +94,8 @@ function readOrder(value: unknown): TradingOrder | null {
     qty: text(row?.["qty"]) ?? "",
     type: text(row?.["type"]) ?? "",
     limitPrice: text(row?.["limit_price"]),
+    filledAvgPrice: text(row?.["filled_avg_price"]),
+    filledQty: text(row?.["filled_qty"]),
     timeInForce: text(row?.["time_in_force"]) ?? "",
     status: text(row?.["status"]) ?? "",
     submittedAt: text(row?.["submitted_at"]),
@@ -149,6 +154,7 @@ export const getTradingDesk = createServerFn({ method: "GET" }).handler(
                 qty: text(row?.["qty"]) ?? "",
                 side: text(row?.["side"]) ?? "",
                 marketValue: num(row?.["market_value"]),
+                currentPrice: num(row?.["current_price"]),
                 unrealizedPl: num(row?.["unrealized_pl"]),
                 assetClass: text(row?.["asset_class"]) ?? "",
               },
