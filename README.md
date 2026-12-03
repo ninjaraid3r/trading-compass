@@ -31,6 +31,10 @@ Order placement stays on the server. The browser never receives `ALPACA_API_KEY_
 - `TRADING_PASSCODE` is required on the server before an order can be placed or canceled. Pick a passphrase of at least 4 characters and type it in the confirmation dialog. If this variable is missing, the ticket refuses every trade so a public deploy cannot send orders.
 - SPX and NDX index options are not tradable on Alpaca. The ticket only offers SPY and QQQ stock and single-leg contracts.
 
+## Today and journal
+
+`/today` reads Yahoo one-minute and daily bars on the server and the same options board as the desk. Each level names its source and the pull time in ET and PT. External posts from VolSignals, SpotGamma, and Menthor Q are pasted as JSON and stored in the browser. The morning ATM straddle is snapshotted locally the first time the board loads that day; “Log close vs straddle” compares that snapshot with the day’s high-low range. `/journal` keeps trades in the browser, can import CSV, JSON, or Alpaca paper fills, and exports a markdown recap.
+
 ## Options freshness
 
 SPY and QQQ use Alpaca `feed=opra` when that call succeeds, which needs an OPRA subscription, and otherwise the indicative feed or the Cboe delayed chain. SPX and NDX use Polygon's options snapshot when `POLYGON_API_KEY` has an options plan, then Tradier when `TRADIER_TOKEN` is set. Tradier is labeled real-time only if `TRADIER_REALTIME=live`. Everything else stays labeled delayed, about 15 minutes, with the feed timestamp.

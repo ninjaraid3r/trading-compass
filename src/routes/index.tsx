@@ -13,6 +13,7 @@ import { SeasonalityPanel } from "@/components/dashboard/SeasonalityPanel";
 import { TrumpWire } from "@/components/dashboard/TrumpWire";
 import { SettingsButton } from "@/components/dashboard/SettingsButton";
 import { TradeTicket } from "@/components/dashboard/TradeTicket";
+import { DeskNav } from "@/components/dashboard/DeskNav";
 import { SessionRangeChart } from "@/components/dashboard/SessionRangeChart";
 import { Button } from "@/components/ui/button";
 import { SettingsProvider, useSettings } from "@/lib/settings";
@@ -85,9 +86,7 @@ function DashboardBody() {
         <header className="flex items-end justify-between border-b-2 border-foreground pb-4">
           <h1 className="text-2xl font-bold tracking-[0.25em] sm:text-3xl">TRADING JOURNAL</h1>
           <div className="flex items-center gap-4">
-            <p className="hidden text-[0.65rem] tracking-[0.25em] text-muted-foreground sm:block">
-              SESSIONS · MACRO · FLOW
-            </p>
+            <DeskNav />
             {settings.liveSync && <LiveDot />}
             <SettingsButton />
           </div>
