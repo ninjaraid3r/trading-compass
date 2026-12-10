@@ -35,6 +35,12 @@ Order placement stays on the server. The browser never receives `ALPACA_API_KEY_
 
 `/today` reads Yahoo one-minute and daily bars on the server and the same options board as the desk. Each level names its source and the pull time in ET and PT. External posts from VolSignals, SpotGamma, and Menthor Q are pasted as JSON and stored in the browser. The morning ATM straddle is snapshotted locally the first time the board loads that day; “Log close vs straddle” compares that snapshot with the day’s high-low range. `/journal` keeps trades in the browser, can import CSV, JSON, or Alpaca paper fills, and exports a markdown recap.
 
+## Fed funds and X
+
+The Fed meter reads delayed CME 30-day Fed funds futures from Yahoo (`ZQ*.CBT`). The price is 100 minus the contract month’s average effective rate. The next-meeting lean solves that month as a day-weighted blend of the pre-announcement rate and the first later month with no meeting. It is not a CME FedWatch probability. A hawkish or dovish note can be stored in the browser beside it.
+
+`X_BEARER_TOKEN` is optional and stays on the server. With it, the desk requests recent posts from @VolSignals, @SpotGamma, and @MenthorQpro. Without it, the panel says X is not connected and accepts pasted posts in the browser. Level tags and the bullish/bearish mark are text rules, not a model.
+
 ## Options freshness
 
 SPY and QQQ use Alpaca `feed=opra` when that call succeeds, which needs an OPRA subscription, and otherwise the indicative feed or the Cboe delayed chain. SPX and NDX use Polygon's options snapshot when `POLYGON_API_KEY` has an options plan, then Tradier when `TRADIER_TOKEN` is set. Tradier is labeled real-time only if `TRADIER_REALTIME=live`. Everything else stays labeled delayed, about 15 minutes, with the feed timestamp.

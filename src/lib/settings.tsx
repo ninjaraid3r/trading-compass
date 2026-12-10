@@ -9,6 +9,7 @@ export type Settings = {
   showSymbols: boolean;
   showBonds: boolean;
   showFedMeter: boolean;
+  showXSentiment: boolean;
   showSeasonality: boolean;
   showCot: boolean;
   showDarkPool: boolean;
@@ -28,6 +29,7 @@ const DEFAULTS: Settings = {
   showSymbols: true,
   showBonds: true,
   showFedMeter: true,
+  showXSentiment: true,
   showSeasonality: true,
   showCot: true,
   showDarkPool: true,

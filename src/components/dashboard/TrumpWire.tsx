@@ -49,7 +49,7 @@ export function TrumpWire() {
             </article>
           ))}
         </div>
-        <p className="mt-3 text-[0.65rem] text-muted-foreground">Truth Social is primary. X can be added after its developer connection is authorized.</p>
+        <p className="mt-3 text-[0.65rem] text-muted-foreground">Truth Social is primary. VolSignals, SpotGamma, and Menthor Q are on the X sentiment panel.</p>
       </div>
     </section>
   );
