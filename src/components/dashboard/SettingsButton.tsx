@@ -54,8 +54,13 @@ const GROUPS: { title: string; rows: Row[] }[] = [
       { key: "showBonds", label: "Bonds vs yields", hint: "Treasury par curve and CME futures" },
       {
         key: "showFedMeter",
-        label: "Chair Warsh meter",
-        hint: "Placeholder stance, not a live feed",
+        label: "Fed funds futures",
+        hint: "Delayed ZQ strip and a manual hawkish or dovish note",
+      },
+      {
+        key: "showXSentiment",
+        label: "X sentiment",
+        hint: "VolSignals, SpotGamma, and Menthor Q posts",
       },
       {
         key: "showSeasonality",

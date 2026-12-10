@@ -1,6 +1,6 @@
 /**
- * Deterministic stand-ins for candlestick fallbacks when a live chart feed is down,
- * and the hand-entered Fed meter. Quotes, options, sessions, and the calendar load elsewhere.
+ * Deterministic stand-ins for candlestick fallbacks when a live chart feed is down.
+ * Quotes, options, sessions, the Fed funds strip, and the calendar load elsewhere.
  */
 
 function rng(seed: number) {
@@ -67,27 +67,6 @@ export function getIntradayCandles(
     price = close;
   }
   return out;
-}
-
-/* ---------------- Fed sentiment meter ---------------- */
-
-export function getFedSentiment(now: Date) {
-  void now;
-  const score = 78;
-  return {
-    score,
-    label: "Hawkish" as const,
-    lastSpeaker: "Chair Kevin Warsh",
-    lastVenue: "FOMC press conference · Sep 16, 2026 · 2:30 PM ET",
-    cutOdds: 8,
-    quote:
-      "“Inflation is too high and has been for too long. This Committee will deliver price stability.”",
-    rationale: [
-      "25 bp rate increase",
-      "Inflation remains elevated",
-      "Financial conditions not restrictive",
-    ],
-  };
 }
 
 /** Advance a candle one tick for live-sync charts. */

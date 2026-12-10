@@ -8,6 +8,7 @@ import { SpxChart, SymbolChart, LiveDot } from "@/components/dashboard/Charts";
 import { TimeframeControls } from "@/components/dashboard/TimeframeControls";
 import { BondsPanel } from "@/components/dashboard/BondsPanel";
 import { FedMeter } from "@/components/dashboard/FedMeter";
+import { XSentiment } from "@/components/dashboard/XSentiment";
 import { MarketPositioning } from "@/components/dashboard/MarketPositioning";
 import { SeasonalityPanel } from "@/components/dashboard/SeasonalityPanel";
 import { TrumpWire } from "@/components/dashboard/TrumpWire";
@@ -96,6 +97,7 @@ function DashboardBody() {
         <DeskSessionPanel />
         {settings.showQuotes && <QuoteBoard />}
         {settings.showFedMeter && <FedMeter />}
+        <XSentiment />
         {settings.showCalendar && <MonthCalendar />}
 
         {settings.showSpx && (
