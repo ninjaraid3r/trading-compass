@@ -10,12 +10,18 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as FuturesRouteImport } from './routes/futures'
 import { Route as JournalRouteImport } from './routes/journal'
 import { Route as TodayRouteImport } from './routes/today'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FuturesRoute = FuturesRouteImport.update({
+  id: '/futures',
+  path: '/futures',
   getParentRoute: () => rootRouteImport,
 } as any)
 const JournalRoute = JournalRouteImport.update({
@@ -31,30 +37,34 @@ const TodayRoute = TodayRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/futures': typeof FuturesRoute
   '/journal': typeof JournalRoute
   '/today': typeof TodayRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/futures': typeof FuturesRoute
   '/journal': typeof JournalRoute
   '/today': typeof TodayRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/futures': typeof FuturesRoute
   '/journal': typeof JournalRoute
   '/today': typeof TodayRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/journal' | '/today'
+  fullPaths: '/' | '/futures' | '/journal' | '/today'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/journal' | '/today'
-  id: '__root__' | '/' | '/journal' | '/today'
+  to: '/' | '/futures' | '/journal' | '/today'
+  id: '__root__' | '/' | '/futures' | '/journal' | '/today'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  FuturesRoute: typeof FuturesRoute
   JournalRoute: typeof JournalRoute
   TodayRoute: typeof TodayRoute
 }
@@ -66,6 +76,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/futures': {
+      id: '/futures'
+      path: '/futures'
+      fullPath: '/futures'
+      preLoaderRoute: typeof FuturesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/journal': {
@@ -87,6 +104,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  FuturesRoute: FuturesRoute,
   JournalRoute: JournalRoute,
   TodayRoute: TodayRoute,
 }
