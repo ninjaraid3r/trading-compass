@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { SessionClocks } from "@/components/dashboard/SessionClocks";
+import { DeskSessionPanel } from "@/components/dashboard/DeskSessionPanel";
 import { QuoteBoard } from "@/components/dashboard/QuoteBoard";
 import { MonthCalendar } from "@/components/dashboard/MonthCalendar";
 import { OptionsPanel } from "@/components/dashboard/OptionsPanel";
@@ -7,10 +8,13 @@ import { SpxChart, SymbolChart, LiveDot } from "@/components/dashboard/Charts";
 import { TimeframeControls } from "@/components/dashboard/TimeframeControls";
 import { BondsPanel } from "@/components/dashboard/BondsPanel";
 import { FedMeter } from "@/components/dashboard/FedMeter";
+import { XSentiment } from "@/components/dashboard/XSentiment";
 import { MarketPositioning } from "@/components/dashboard/MarketPositioning";
 import { SeasonalityPanel } from "@/components/dashboard/SeasonalityPanel";
 import { TrumpWire } from "@/components/dashboard/TrumpWire";
 import { SettingsButton } from "@/components/dashboard/SettingsButton";
+import { TradeTicket } from "@/components/dashboard/TradeTicket";
+import { DeskNav } from "@/components/dashboard/DeskNav";
 import { SessionRangeChart } from "@/components/dashboard/SessionRangeChart";
 import { Button } from "@/components/ui/button";
 import { SettingsProvider, useSettings } from "@/lib/settings";
@@ -76,7 +80,6 @@ function DashboardBody() {
   const [showWalls, setShowWalls] = useState(true);
   const [spxTf, setSpxTf] = useState(86400);
 
-
   return (
     <div className="flex min-h-screen bg-background text-foreground">
       {settings.showRail && <Rail />}
@@ -84,49 +87,58 @@ function DashboardBody() {
         <header className="flex items-end justify-between border-b-2 border-foreground pb-4">
           <h1 className="text-2xl font-bold tracking-[0.25em] sm:text-3xl">TRADING JOURNAL</h1>
           <div className="flex items-center gap-4">
-            <p className="hidden text-[0.65rem] tracking-[0.25em] text-muted-foreground sm:block">
-              SESSIONS · MACRO · FLOW
-            </p>
+            <DeskNav />
             {settings.liveSync && <LiveDot />}
             <SettingsButton />
           </div>
         </header>
 
         <SessionClocks />
+        <DeskSessionPanel />
         {settings.showQuotes && <QuoteBoard />}
         {settings.showFedMeter && <FedMeter />}
+        <XSentiment />
         {settings.showCalendar && <MonthCalendar />}
 
         {settings.showSpx && (
-        <section className="rounded-lg border border-foreground/25 bg-card p-5">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-xs tracking-[0.3em] text-muted-foreground">
-              SPX · CANDLES WITH DEALER LEVELS
-            </h2>
-            <Button type="button" size="sm" variant={showWalls ? "default" : "outline"} onClick={() => setShowWalls((v) => !v)} aria-pressed={showWalls} className="text-[0.7rem] tracking-[0.15em]">
-              {showWalls ? "PUT / CALL WALLS: ON" : "PUT / CALL WALLS: OFF"}
-            </Button>
-          </div>
-          <TimeframeControls symbol="SPX" value={spxTf} onChange={setSpxTf} />
-          <SpxChart showWalls={showWalls} intervalSec={spxTf} />
-          <SessionRangeChart ticker="^GSPC" symbol="SPX" />
-          <div className="mt-5">
-            <OptionsPanel />
-          </div>
-        </section>
+          <section className="rounded-lg border border-foreground/25 bg-card p-5">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-xs tracking-[0.3em] text-muted-foreground">
+                SPX · CANDLES WITH DEALER LEVELS
+              </h2>
+              <Button
+                type="button"
+                size="sm"
+                variant={showWalls ? "default" : "outline"}
+                onClick={() => setShowWalls((v) => !v)}
+                aria-pressed={showWalls}
+                className="text-[0.7rem] tracking-[0.15em]"
+              >
+                {showWalls ? "PUT / CALL WALLS: ON" : "PUT / CALL WALLS: OFF"}
+              </Button>
+            </div>
+            <TimeframeControls symbol="SPX" value={spxTf} onChange={setSpxTf} />
+            <SpxChart showWalls={showWalls} intervalSec={spxTf} />
+            <SessionRangeChart ticker="^GSPC" symbol="SPX" />
+            <div className="mt-5">
+              <OptionsPanel />
+            </div>
+          </section>
         )}
 
+        {settings.showTrading && <TradeTicket />}
+
         {settings.showSymbols && (
-        <section className="rounded-lg border border-foreground/25 bg-card p-5">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-xs tracking-[0.3em] text-muted-foreground">ES · NQ · YM</h2>
-          </div>
-          <div className="flex flex-col gap-6">
-            {SYMBOLS.map((s) => (
-              <SymbolChart key={s.symbol} {...s} />
-            ))}
-          </div>
-        </section>
+          <section className="rounded-lg border border-foreground/25 bg-card p-5">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-xs tracking-[0.3em] text-muted-foreground">ES · NQ · YM</h2>
+            </div>
+            <div className="flex flex-col gap-6">
+              {SYMBOLS.map((s) => (
+                <SymbolChart key={s.symbol} {...s} />
+              ))}
+            </div>
+          </section>
         )}
 
         {settings.showBonds && <BondsPanel />}
