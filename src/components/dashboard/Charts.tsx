@@ -1,15 +1,24 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   CandlestickSeries,
+  LineStyle,
   createChart,
   type IChartApi,
   type IPriceLine,
   type ISeriesApi,
   type UTCTimestamp,
 } from "lightweight-charts";
-import { getIntradayCandles, getOptionsAnalytics, getSpxWeek, tickCandle, type Candle } from "@/lib/market-data";
+import { useQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { getIntradayCandles, getSpxWeek, tickCandle, type Candle } from "@/lib/market-data";
+import { effectiveRefreshMs, OPTIONS_MIN_REFRESH_MS } from "@/lib/feed-policy";
+import { getOptionsBoard } from "@/lib/market-options.functions";
+import { gammaRegions } from "@/lib/options-chain";
 import { useLiveSeries } from "@/lib/use-live-series";
 import { useSettings } from "@/lib/settings";
+import { SessionRangeChart } from "./SessionRangeChart";
+import { SourceBadge } from "./SourceBadge";
+import { TimeframeControls } from "./TimeframeControls";
 
 const BLACK = "#1a1815";
 const CALL_WALL_COLOR = "#2f7a52";
@@ -58,6 +67,7 @@ function startLive(
   let current = last;
   const vol = Math.max(0.15, Math.sqrt(intervalSec / 60) * 0.9);
   const id = window.setInterval(() => {
+    if (document.visibilityState === "hidden") return;
     const nowSec = Math.floor(Date.now() / 1000);
     const bucket = Math.floor(nowSec / intervalSec) * intervalSec;
     if (bucket > current.time) {
@@ -67,7 +77,7 @@ function startLive(
       current = tickCandle(current, vol);
     }
     series.update({ ...current, time: current.time as UTCTimestamp });
-  }, refreshMs);
+  }, effectiveRefreshMs(refreshMs));
   return () => window.clearInterval(id);
 }
 
@@ -80,81 +90,153 @@ function normalize(candles: Candle[]): Candle[] {
     .filter((c) => (seen.has(c.time) ? false : (seen.add(c.time), true)));
 }
 
-function FeedBadge({ live, real }: { live: boolean; real: boolean }) {
-  if (!real) return live ? <LiveDot /> : null;
-  return (
-    <span className="flex items-center gap-1.5 text-[0.6rem] font-bold tracking-[0.2em] text-muted-foreground">
-      <span className="h-2 w-2 animate-pulse rounded-full bg-[var(--session-nyam)]" />
-      REAL
-    </span>
-  );
-}
-
-export function SpxChart({ showWalls = true }: { showWalls?: boolean }) {
+export function SpxChart({
+  showWalls = true,
+  intervalSec = 86400,
+}: {
+  showWalls?: boolean;
+  intervalSec?: number;
+}) {
   const ref = useRef<HTMLDivElement>(null);
+  const chartRef = useRef<IChartApi | null>(null);
   const seriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
   const linesRef = useRef<IPriceLine[]>([]);
+  const [bands, setBands] = useState<
+    { top: number; height: number; tone: "positive" | "negative" }[]
+  >([]);
   const { settings } = useSettings();
   const live = settings.liveSync;
   const refreshMs = settings.refreshMs;
-  const { data } = useLiveSeries("^GSPC", 1800, live, refreshMs);
+  const { data, isPending } = useLiveSeries("^GSPC", intervalSec, live, refreshMs);
   const real = (data?.candles.length ?? 0) > 0;
+  const showMock = !isPending && !real;
+  const every = effectiveRefreshMs(refreshMs, OPTIONS_MIN_REFRESH_MS);
+  const fetchBoard = useServerFn(getOptionsBoard);
+  const options = useQuery({
+    queryKey: ["options-board", "SPX"],
+    queryFn: () => fetchBoard({ data: { symbol: "SPX" } }),
+    staleTime: every,
+    refetchInterval: live ? every : false,
+    refetchIntervalInBackground: false,
+  });
+  const board = options.data?.status === "ok" ? options.data : null;
+  const levelKey = board
+    ? [
+        board.callWallOi,
+        board.putWallOi,
+        board.callWallVol,
+        board.putWallVol,
+        board.flips.map((flip) => flip.strike).join(","),
+      ]
+    : [];
 
   useEffect(() => {
     if (!ref.current) return;
     const chart: IChartApi = createChart(ref.current, {
       ...baseOptions(360),
       width: ref.current.clientWidth,
+      timeScale: { ...baseOptions(360).timeScale, timeVisible: intervalSec < 86400 },
     });
-    const candles = normalize(real ? data!.candles : getSpxWeek(new Date()));
-
+    const fallback =
+      intervalSec === 1800
+        ? getSpxWeek(new Date())
+        : getIntradayCandles(new Date(), intervalSec, 90, 5720);
+    const candles = normalize(real && data ? data.candles : showMock ? fallback : []);
     const series = chart.addSeries(CandlestickSeries, { ...BLACK_CANDLES });
     series.setData(candles.map((c) => ({ ...c, time: c.time as UTCTimestamp })));
     seriesRef.current = series;
-
+    chartRef.current = chart;
     chart.timeScale().fitContent();
     const stopLive =
-      live && !real ? startLive(series, candles[candles.length - 1]!, 1800, refreshMs) : undefined;
-    const ro = new ResizeObserver(() => chart.applyOptions({ width: ref.current?.clientWidth ?? 600 }));
+      showMock && live && candles.length > 0
+        ? startLive(series, candles[candles.length - 1] as Candle, intervalSec, refreshMs)
+        : undefined;
+    const ro = new ResizeObserver(() =>
+      chart.applyOptions({ width: ref.current?.clientWidth ?? 600 }),
+    );
     ro.observe(ref.current);
     return () => {
       stopLive?.();
       ro.disconnect();
       chart.remove();
       seriesRef.current = null;
+      chartRef.current = null;
       linesRef.current = [];
     };
-  }, [live, refreshMs, real, data]);
+  }, [live, refreshMs, real, showMock, data, intervalSec]);
 
   useEffect(() => {
     const series = seriesRef.current;
     if (!series) return;
-    linesRef.current.forEach((l) => series.removePriceLine(l));
+    linesRef.current.forEach((line) => series.removePriceLine(line));
     linesRef.current = [];
-    if (!showWalls) return;
-    const analytics = getOptionsAnalytics(new Date());
-    const spot = data?.last ?? analytics.spot;
-    const callWall = Math.round((spot * (analytics.callWall / analytics.spot)) / 5) * 5;
-    const putWall = Math.round((spot * (analytics.putWall / analytics.spot)) / 5) * 5;
-    linesRef.current = [
-      series.createPriceLine({
-        price: callWall,
-        color: CALL_WALL_COLOR,
-        lineWidth: 2,
-        title: `CALL WALL ${callWall}`,
-        axisLabelVisible: true,
+    if (!showWalls || !board) {
+      setBands([]);
+      return;
+    }
+    const add = (price: number | null, title: string, color: string, dashed = false) => {
+      if (price == null) return;
+      linesRef.current.push(
+        series.createPriceLine({
+          price,
+          color,
+          lineWidth: 2,
+          lineStyle: dashed ? LineStyle.Dashed : LineStyle.Solid,
+          title,
+          axisLabelVisible: true,
+        }),
+      );
+    };
+    add(board.callWallOi, `CALL WALL (OI) ${board.callWallOi ?? ""}`, CALL_WALL_COLOR);
+    add(board.putWallOi, `PUT WALL (OI) ${board.putWallOi ?? ""}`, PUT_WALL_COLOR);
+    if (board.callWallVol !== board.callWallOi)
+      add(board.callWallVol, `CALL WALL (VOL) ${board.callWallVol ?? ""}`, CALL_WALL_COLOR, true);
+    if (board.putWallVol !== board.putWallOi)
+      add(board.putWallVol, `PUT WALL (VOL) ${board.putWallVol ?? ""}`, PUT_WALL_COLOR, true);
+    for (const flip of board.flips)
+      add(flip.strike, `GAMMA FLIP ${flip.strike.toFixed(2)}`, BLACK, true);
+    const height = ref.current?.clientHeight ?? 0;
+    const high = height ? series.coordinateToPrice(0) : null;
+    const low = height ? series.coordinateToPrice(height) : null;
+    if (high == null || low == null) {
+      setBands([]);
+      return;
+    }
+    setBands(
+      gammaRegions(board.flips, Math.min(low, high), Math.max(low, high)).flatMap((region) => {
+        const yHigh = series.priceToCoordinate(region.high);
+        const yLow = series.priceToCoordinate(region.low);
+        if (yHigh == null || yLow == null) return [];
+        return [{ top: Math.min(yHigh, yLow), height: Math.abs(yLow - yHigh), tone: region.tone }];
       }),
-      series.createPriceLine({
-        price: putWall,
-        color: PUT_WALL_COLOR,
-        lineWidth: 2,
-        title: `PUT WALL ${putWall}`,
-        axisLabelVisible: true,
-      }),
-    ];
-  }, [showWalls, live, refreshMs, real, data]);
+    );
+  }, [showWalls, board, data, intervalSec, levelKey.join("|")]);
 
-  return <div ref={ref} className="w-full" />;
+  return (
+    <div className="w-full">
+      <div className="mb-2 flex justify-end">
+        {isPending ? null : <SourceBadge kind={real ? "real" : "mock"} />}
+      </div>
+      <div className="relative w-full">
+        <div ref={ref} className="w-full" />
+        {showWalls &&
+          bands.map((band) => (
+            <div
+              key={`${band.tone}-${band.top.toFixed(1)}`}
+              className="pointer-events-none absolute left-0 right-12"
+              style={{
+                top: band.top,
+                height: band.height,
+                backgroundColor:
+                  band.tone === "positive"
+                    ? "color-mix(in oklab, var(--up) 12%, transparent)"
+                    : "color-mix(in oklab, var(--down) 12%, transparent)",
+              }}
+            />
+          ))}
+      </div>
+    </div>
+  );
 }
 
 export function TimeframeChart({
@@ -174,25 +256,37 @@ export function TimeframeChart({
   const { settings } = useSettings();
   const live = settings.liveSync;
   const refreshMs = settings.refreshMs;
-  const { data } = useLiveSeries(ticker, intervalSec, live, refreshMs);
+  const { data, isPending } = useLiveSeries(ticker, intervalSec, live, refreshMs);
   const real = (data?.candles.length ?? 0) > 0;
+  const showMock = !isPending && !real;
 
   useEffect(() => {
     if (!ref.current) return;
     const chart = createChart(ref.current, {
       ...baseOptions(260),
       width: ref.current.clientWidth,
-      timeScale: { borderColor: "rgba(26,24,21,0.35)", timeVisible: true, secondsVisible: intervalSec < 60 },
+      timeScale: {
+        borderColor: "rgba(26,24,21,0.35)",
+        timeVisible: true,
+        secondsVisible: intervalSec < 60,
+      },
     });
     const series = chart.addSeries(CandlestickSeries, { ...BLACK_CANDLES });
-    const source = real ? data!.candles.slice(-90) : getIntradayCandles(new Date(), intervalSec, 70);
+    const source = real
+      ? data!.candles.slice(-90)
+      : showMock
+        ? getIntradayCandles(new Date(), intervalSec, 70)
+        : [];
     const bars = normalize(source);
     series.setData(bars.map((c) => ({ ...c, time: c.time as UTCTimestamp })));
     seriesRef.current = series;
     chart.timeScale().fitContent();
+    const lastBar = bars[bars.length - 1];
     const stopLive =
-      live && !real ? startLive(series, bars[bars.length - 1]!, intervalSec, refreshMs) : undefined;
-    const ro = new ResizeObserver(() => chart.applyOptions({ width: ref.current?.clientWidth ?? 320 }));
+      showMock && live && lastBar ? startLive(series, lastBar, intervalSec, refreshMs) : undefined;
+    const ro = new ResizeObserver(() =>
+      chart.applyOptions({ width: ref.current?.clientWidth ?? 320 }),
+    );
     ro.observe(ref.current);
     return () => {
       stopLive?.();
@@ -201,7 +295,7 @@ export function TimeframeChart({
       seriesRef.current = null;
       linesRef.current = [];
     };
-  }, [intervalSec, live, refreshMs, real, data]);
+  }, [intervalSec, live, refreshMs, real, showMock, data]);
 
   useEffect(() => {
     const series = seriesRef.current;
@@ -209,33 +303,13 @@ export function TimeframeChart({
     linesRef.current.forEach((l) => series.removePriceLine(l));
     linesRef.current = [];
     if (!showWalls) return;
-    const a = getOptionsAnalytics(new Date());
-    const spot = data?.last ?? a.spot;
-    const callWall = Math.round((spot * (a.callWall / a.spot)) / 5) * 5;
-    const putWall = Math.round((spot * (a.putWall / a.spot)) / 5) * 5;
-    linesRef.current = [
-      series.createPriceLine({
-        price: callWall,
-        color: CALL_WALL_COLOR,
-        lineWidth: 2,
-        title: `CALL ${callWall}`,
-        axisLabelVisible: true,
-      }),
-      series.createPriceLine({
-        price: putWall,
-        color: PUT_WALL_COLOR,
-        lineWidth: 2,
-        title: `PUT ${putWall}`,
-        axisLabelVisible: true,
-      }),
-    ];
-  }, [showWalls, intervalSec, live, refreshMs, real, data]);
+  }, [showWalls]);
 
   return (
     <div className="rounded-lg border border-foreground/25 bg-card p-4">
       <div className="mb-2 flex items-center justify-between">
         <h3 className="text-[0.7rem] font-bold tracking-[0.2em]">{title}</h3>
-        <FeedBadge live={live} real={real} />
+        {isPending ? null : <SourceBadge kind={real ? "real" : "mock"} />}
       </div>
       <div ref={ref} className="w-full" />
     </div>
@@ -244,53 +318,41 @@ export function TimeframeChart({
 
 export function LiveDot() {
   return (
-    <span className="flex items-center gap-1.5 text-[0.6rem] font-bold tracking-[0.2em] text-muted-foreground">
+    <span
+      title="Live sync is on. Market prints stay delayed."
+      className="flex items-center gap-1.5 text-[0.6rem] font-bold tracking-[0.2em] text-muted-foreground"
+    >
       <span className="h-2 w-2 animate-pulse rounded-full bg-[var(--session-nyam)]" />
-      LIVE
+      SYNC
     </span>
   );
 }
-
-export const TIMEFRAMES = [
-  { label: "15s", sec: 15 },
-  { label: "30s", sec: 30 },
-  { label: "1m", sec: 60 },
-  { label: "3m", sec: 180 },
-  { label: "5m", sec: 300 },
-  { label: "15m", sec: 900 },
-  { label: "30m", sec: 1800 },
-  { label: "1h", sec: 3600 },
-  { label: "90m", sec: 5400 },
-  { label: "4h", sec: 14400 },
-  { label: "D", sec: 86400 },
-  { label: "W", sec: 604800 },
-] as const;
 
 /** Colored body, black border + wicks. */
 export function SymbolChart({
   symbol,
   base,
   color,
-  intervalSec,
   ticker,
 }: {
   symbol: string;
   base: number;
   color: string;
-  intervalSec: number;
   ticker?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const [intervalSec, setIntervalSec] = useState(86400);
   const { settings } = useSettings();
   const live = settings.liveSync;
   const refreshMs = settings.refreshMs;
-  const { data } = useLiveSeries(ticker, intervalSec, live, refreshMs);
+  const { data, isPending } = useLiveSeries(ticker, intervalSec, live, refreshMs);
   const real = (data?.candles.length ?? 0) > 0;
+  const showMock = !isPending && !real;
 
   useEffect(() => {
     if (!ref.current) return;
     const chart = createChart(ref.current, {
-      ...baseOptions(260),
+      ...baseOptions(360),
       width: ref.current.clientWidth,
       timeScale: {
         borderColor: "rgba(26,24,21,0.35)",
@@ -307,34 +369,53 @@ export function SymbolChart({
       borderDownColor: BLACK,
       borderVisible: true,
     });
-    const source = real ? data!.candles.slice(-120) : getIntradayCandles(new Date(), intervalSec, 70, base);
+    const source =
+      real && data
+        ? data.candles
+        : showMock
+          ? getIntradayCandles(new Date(), intervalSec, 70, base)
+          : [];
     const bars = normalize(source);
     series.setData(bars.map((c) => ({ ...c, time: c.time as UTCTimestamp })));
     chart.timeScale().fitContent();
+    const lastBar = bars[bars.length - 1];
     const stopLive =
-      live && !real ? startLive(series, bars[bars.length - 1]!, intervalSec, refreshMs) : undefined;
-    const ro = new ResizeObserver(() => chart.applyOptions({ width: ref.current?.clientWidth ?? 320 }));
+      showMock && live && lastBar ? startLive(series, lastBar, intervalSec, refreshMs) : undefined;
+    const ro = new ResizeObserver(() =>
+      chart.applyOptions({ width: ref.current?.clientWidth ?? 320 }),
+    );
     ro.observe(ref.current);
     return () => {
       stopLive?.();
       ro.disconnect();
       chart.remove();
     };
-  }, [intervalSec, base, color, live, refreshMs, real, data]);
+  }, [intervalSec, base, color, live, refreshMs, real, showMock, data]);
 
-  const lastPx = real ? data!.last : null;
+  const lastPx = real && data ? data.last : null;
 
   return (
     <div className="rounded-lg border border-foreground/25 bg-card p-4">
       <div className="mb-2 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="h-3 w-3 rounded-sm border border-foreground" style={{ backgroundColor: color }} />
+          <span
+            className="h-3 w-3 rounded-sm border border-foreground"
+            style={{ backgroundColor: color }}
+          />
           <h3 className="text-[0.7rem] font-bold tracking-[0.2em]">{symbol}</h3>
-          {lastPx != null && <span className="num text-[0.7rem] font-bold">{lastPx.toFixed(2)}</span>}
+          {lastPx != null && (
+            <span className="num text-[0.7rem] font-bold">{lastPx.toFixed(2)}</span>
+          )}
         </div>
-        <FeedBadge live={live} real={real} />
+        {isPending ? null : <SourceBadge kind={real ? "real" : "mock"} />}
       </div>
+      <TimeframeControls
+        symbol={symbol.split(" · ")[0] ?? symbol}
+        value={intervalSec}
+        onChange={setIntervalSec}
+      />
       <div ref={ref} className="w-full" />
+      {ticker && <SessionRangeChart ticker={ticker} symbol={symbol.split(" · ")[0] ?? symbol} />}
     </div>
   );
 }

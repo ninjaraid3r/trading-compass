@@ -6,7 +6,6 @@ export type SessionKey =
   | "NYLUNCH"
   | "NYPM"
   | "POWERHOUR"
-  | "MOC"
   | "CLOSED";
 
 export type SessionDef = {
@@ -28,9 +27,8 @@ export const SESSIONS: SessionDef[] = [
   { key: "PREMARKET", label: "PRE-MARKET", start: m(6), end: m(9, 30), color: "var(--session-premarket)", priority: 3 },
   { key: "NYAM", label: "NY AM", start: m(9, 30), end: m(11, 30), color: "var(--session-nyam)", priority: 4 },
   { key: "NYLUNCH", label: "NY LUNCH", start: m(11, 30), end: m(13, 30), color: "var(--session-nylunch)", priority: 5 },
-  { key: "NYPM", label: "NY PM", start: m(13, 30), end: m(15), color: "var(--session-nypm)", priority: 6 },
+  { key: "NYPM", label: "NY PM", start: m(13, 30), end: m(16), color: "var(--session-nypm)", priority: 6 },
   { key: "POWERHOUR", label: "POWER HOUR", start: m(15), end: m(16), color: "var(--session-power)", priority: 7 },
-  { key: "MOC", label: "MARKET ON CLOSE", start: m(15, 50), end: m(16), color: "var(--session-moc)", priority: 8 },
 ];
 
 const CLOSED: SessionDef = {

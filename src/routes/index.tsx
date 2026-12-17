@@ -1,12 +1,22 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { SessionClocks } from "@/components/dashboard/SessionClocks";
+import { DeskSessionPanel } from "@/components/dashboard/DeskSessionPanel";
 import { QuoteBoard } from "@/components/dashboard/QuoteBoard";
 import { MonthCalendar } from "@/components/dashboard/MonthCalendar";
 import { OptionsPanel } from "@/components/dashboard/OptionsPanel";
-import { SpxChart, TimeframeChart, SymbolChart, TIMEFRAMES, LiveDot } from "@/components/dashboard/Charts";
+import { SpxChart, SymbolChart, LiveDot } from "@/components/dashboard/Charts";
+import { TimeframeControls } from "@/components/dashboard/TimeframeControls";
 import { BondsPanel } from "@/components/dashboard/BondsPanel";
 import { FedMeter } from "@/components/dashboard/FedMeter";
+import { XSentiment } from "@/components/dashboard/XSentiment";
+import { MarketPositioning } from "@/components/dashboard/MarketPositioning";
+import { SeasonalityPanel } from "@/components/dashboard/SeasonalityPanel";
+import { TrumpWire } from "@/components/dashboard/TrumpWire";
 import { SettingsButton } from "@/components/dashboard/SettingsButton";
+import { TradeTicket } from "@/components/dashboard/TradeTicket";
+import { DeskNav } from "@/components/dashboard/DeskNav";
+import { SessionRangeChart } from "@/components/dashboard/SessionRangeChart";
+import { Button } from "@/components/ui/button";
 import { SettingsProvider, useSettings } from "@/lib/settings";
 import { SESSIONS } from "@/lib/sessions";
 import { useState } from "react";
@@ -25,6 +35,8 @@ export const Route = createFileRoute("/")({
         property: "og:description",
         content: "Session clocks, macro calendar, quotes and options analytics in a single scroll.",
       },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
   component: Dashboard,
@@ -58,16 +70,15 @@ function Dashboard() {
 }
 
 const SYMBOLS = [
-  { symbol: "NQ · NASDAQ 100", base: 20450, color: "#0b7fd4", ticker: "NQ=F" },
   { symbol: "ES · S&P 500", base: 5720, color: "#c0392b", ticker: "ES=F" },
+  { symbol: "NQ · NASDAQ 100", base: 20450, color: "#0b7fd4", ticker: "NQ=F" },
   { symbol: "YM · DOW 30", base: 42180, color: "#1c3f94", ticker: "YM=F" },
 ];
 
 function DashboardBody() {
   const { settings } = useSettings();
   const [showWalls, setShowWalls] = useState(true);
-  const [tf, setTf] = useState(86400);
-
+  const [spxTf, setSpxTf] = useState(86400);
 
   return (
     <div className="flex min-h-screen bg-background text-foreground">
@@ -76,92 +87,64 @@ function DashboardBody() {
         <header className="flex items-end justify-between border-b-2 border-foreground pb-4">
           <h1 className="text-2xl font-bold tracking-[0.25em] sm:text-3xl">TRADING JOURNAL</h1>
           <div className="flex items-center gap-4">
-            <p className="hidden text-[0.65rem] tracking-[0.25em] text-muted-foreground sm:block">
-              SESSIONS · MACRO · FLOW
-            </p>
+            <DeskNav />
             {settings.liveSync && <LiveDot />}
             <SettingsButton />
           </div>
         </header>
 
         <SessionClocks />
+        <DeskSessionPanel />
         {settings.showQuotes && <QuoteBoard />}
+        {settings.showFedMeter && <FedMeter />}
+        <XSentiment />
         {settings.showCalendar && <MonthCalendar />}
 
         {settings.showSpx && (
-        <section className="rounded-lg border border-foreground/25 bg-card p-5">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-xs tracking-[0.3em] text-muted-foreground">
-              SPX · WEEKLY CANDLES WITH DEALER LEVELS
-            </h2>
-            <button
-              type="button"
-              onClick={() => setShowWalls((v) => !v)}
-              aria-pressed={showWalls}
-              className={`rounded-md border px-3 py-1.5 text-[0.7rem] font-semibold tracking-[0.15em] transition-colors ${
-                showWalls
-                  ? "border-foreground bg-foreground text-background"
-                  : "border-foreground/50 text-foreground hover:bg-foreground/10"
-              }`}
-            >
-              {showWalls ? "PUT / CALL WALLS: ON" : "PUT / CALL WALLS: OFF"}
-            </button>
-          </div>
-          <SpxChart showWalls={showWalls} />
-          <div className="mt-5">
-            <OptionsPanel />
-          </div>
-        </section>
+          <section className="rounded-lg border border-foreground/25 bg-card p-5">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-xs tracking-[0.3em] text-muted-foreground">
+                SPX · CANDLES WITH DEALER LEVELS
+              </h2>
+              <Button
+                type="button"
+                size="sm"
+                variant={showWalls ? "default" : "outline"}
+                onClick={() => setShowWalls((v) => !v)}
+                aria-pressed={showWalls}
+                className="text-[0.7rem] tracking-[0.15em]"
+              >
+                {showWalls ? "PUT / CALL WALLS: ON" : "PUT / CALL WALLS: OFF"}
+              </Button>
+            </div>
+            <TimeframeControls symbol="SPX" value={spxTf} onChange={setSpxTf} />
+            <SpxChart showWalls={showWalls} intervalSec={spxTf} />
+            <SessionRangeChart ticker="^GSPC" symbol="SPX" />
+            <div className="mt-5">
+              <OptionsPanel />
+            </div>
+          </section>
         )}
 
-        {settings.showMultiTimeframe && (
-        <section className="rounded-lg border border-foreground/25 bg-card p-5">
-          <h2 className="mb-4 text-xs tracking-[0.3em] text-muted-foreground">
-            ES · MULTI-TIMEFRAME COMPARISON
-          </h2>
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-            <TimeframeChart intervalSec={15} title="15 SECOND" showWalls={showWalls} />
-            <TimeframeChart intervalSec={30} title="30 SECOND" showWalls={showWalls} />
-            <TimeframeChart intervalSec={60} title="1 MINUTE" showWalls={showWalls} />
-          </div>
-        </section>
-        )}
+        {settings.showTrading && <TradeTicket />}
 
         {settings.showSymbols && (
-        <section className="rounded-lg border border-foreground/25 bg-card p-5">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-xs tracking-[0.3em] text-muted-foreground">NQ · ES · YM</h2>
-            <div className="flex flex-wrap gap-1">
-              {TIMEFRAMES.map((t) => (
-                <button
-                  key={t.sec}
-                  type="button"
-                  onClick={() => setTf(t.sec)}
-                  aria-pressed={tf === t.sec}
-                  className={`rounded border px-2 py-1 text-[0.65rem] font-semibold tracking-[0.1em] transition-colors ${
-                    tf === t.sec
-                      ? "border-foreground bg-foreground text-background"
-                      : "border-foreground/40 text-foreground hover:bg-foreground/10"
-                  }`}
-                >
-                  {t.label}
-                </button>
+          <section className="rounded-lg border border-foreground/25 bg-card p-5">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-xs tracking-[0.3em] text-muted-foreground">ES · NQ · YM</h2>
+            </div>
+            <div className="flex flex-col gap-6">
+              {SYMBOLS.map((s) => (
+                <SymbolChart key={s.symbol} {...s} />
               ))}
             </div>
-          </div>
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-            {SYMBOLS.map((s) => (
-              <SymbolChart key={s.symbol} {...s} intervalSec={tf} />
-            ))}
-          </div>
-        </section>
+          </section>
         )}
 
         {settings.showBonds && <BondsPanel />}
-        {settings.showFedMeter && <FedMeter />}
-
-
-
+        <MarketPositioning />
+        {settings.showSeasonality && <SeasonalityPanel />}
+        <TrumpWire />
       </main>
     </div>
   );

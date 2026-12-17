@@ -1,4 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
+import { CHART_CACHE_MS } from "./feed-policy";
+import { cachedText } from "./yahoo-market.server";
 
 export type LiveCandle = { time: number; open: number; high: number; low: number; close: number };
 
@@ -9,17 +11,7 @@ export type LiveSeries = {
   previousClose: number | null;
 };
 
-/** Map a bar interval in seconds to the closest Yahoo interval + lookback range. */
-export function yahooParams(intervalSec: number): { interval: string; range: string } {
-  if (intervalSec <= 60) return { interval: "1m", range: "1d" };
-  if (intervalSec <= 300) return { interval: "5m", range: "5d" };
-  if (intervalSec <= 900) return { interval: "15m", range: "1mo" };
-  if (intervalSec <= 1800) return { interval: "30m", range: "1mo" };
-  if (intervalSec <= 5400) return { interval: "60m", range: "3mo" };
-  if (intervalSec <= 14400) return { interval: "60m", range: "6mo" };
-  if (intervalSec <= 86400) return { interval: "1d", range: "1y" };
-  return { interval: "1wk", range: "5y" };
-}
+export { yahooParams } from "./chart-timeframes";
 
 type YahooChart = {
   chart?: {
@@ -27,7 +19,12 @@ type YahooChart = {
       meta?: { regularMarketPrice?: number; chartPreviousClose?: number; previousClose?: number };
       timestamp?: number[];
       indicators?: {
-        quote?: { open?: (number | null)[]; high?: (number | null)[]; low?: (number | null)[]; close?: (number | null)[] }[];
+        quote?: {
+          open?: (number | null)[];
+          high?: (number | null)[];
+          low?: (number | null)[];
+          close?: (number | null)[];
+        }[];
       };
     }[];
   };
@@ -39,13 +36,11 @@ export const getLiveSeries = createServerFn({ method: "GET" })
   .handler(async ({ data }): Promise<LiveSeries> => {
     const url =
       `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(data.symbol)}` +
-      `?interval=${encodeURIComponent(data.interval)}&range=${encodeURIComponent(data.range)}`;
+      `?interval=${encodeURIComponent(data.interval)}&range=${encodeURIComponent(data.range)}&includePrePost=true`;
 
     const empty: LiveSeries = { symbol: data.symbol, candles: [], last: null, previousClose: null };
     try {
-      const res = await fetch(url, { headers: { "User-Agent": "Mozilla/5.0", Accept: "application/json" } });
-      if (!res.ok) return empty;
-      const json = (await res.json()) as YahooChart;
+      const json = JSON.parse(await cachedText(url, CHART_CACHE_MS)) as YahooChart;
       const result = json.chart?.result?.[0];
       const q = result?.indicators?.quote?.[0];
       const ts = result?.timestamp ?? [];
@@ -57,8 +52,9 @@ export const getLiveSeries = createServerFn({ method: "GET" })
         const h = q.high?.[i];
         const l = q.low?.[i];
         const c = q.close?.[i];
-        if (o == null || h == null || l == null || c == null) continue;
-        candles.push({ time: ts[i]!, open: o, high: h, low: l, close: c });
+        const time = ts[i];
+        if (time == null || o == null || h == null || l == null || c == null) continue;
+        candles.push({ time, open: o, high: h, low: l, close: c });
       }
       return {
         symbol: data.symbol,
