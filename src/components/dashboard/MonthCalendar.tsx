@@ -19,6 +19,12 @@ function impactColor(impact: Impact): string {
   return "#ffd000";
 }
 
+function impactTextColor(impact: Impact): string {
+  if (impact === "High") return "#c1121f";
+  if (impact === "Medium") return "#b45309";
+  return "#854d0e";
+}
+
 function ImpactMarks({ events }: { events: CalendarEvent[] }) {
   const impacts = (["High", "Medium", "Low"] as const).filter((impact) =>
     events.some((event) => event.impact === impact),
@@ -59,7 +65,7 @@ function EventRow({ event }: { event: CalendarEvent }) {
       <span className="num text-xs">{formatEastern(event.at)}</span>
       <span
         className="text-[0.65rem] font-bold tracking-[0.14em]"
-        style={{ color: impactColor(event.impact) }}
+        style={{ color: impactTextColor(event.impact) }}
       >
         {event.impact.toUpperCase()}
         {news ? " · 8:30" : ""}

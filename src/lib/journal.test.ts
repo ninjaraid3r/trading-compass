@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { journalToCsv, markedPnl, parseJournalCsv, parseJournalJson, pnlPercent, rMultiple, type JournalTrade } from "./journal";
+import { journalToCsv, markedPnl, parseJournalCsv, parseJournalJson, pnlPercent, rMultiple, tradeMonthKey, type JournalTrade } from "./journal";
 
 const sample: JournalTrade = {
   id: "1",
@@ -40,4 +40,11 @@ test("CSV and JSON imports keep the trade columns", () => {
   const json = parseJournalJson(JSON.stringify([{ symbol: "SPX", structure: "iron condor", qty: 1 }]));
   assert.equal(json.trades[0]?.structure, "iron condor");
   assert.match(journalToCsv(json.trades), /SPX/);
+});
+
+test("journal month keys accept ISO and US dates", () => {
+  assert.equal(tradeMonthKey("2026-12-03"), "2026-12");
+  assert.equal(tradeMonthKey("2026-3-09"), "2026-03");
+  assert.equal(tradeMonthKey("12/03/2026"), "2026-12");
+  assert.equal(tradeMonthKey(""), null);
 });

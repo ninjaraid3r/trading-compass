@@ -22,7 +22,7 @@ export function SessionRail() {
   }, []);
 
   return (
-    <aside className="sticky top-0 flex h-screen w-28 shrink-0 flex-col border-r-2 border-black bg-[#d9d0c2] px-2 py-4 text-black">
+    <aside className="sticky top-0 hidden h-screen w-28 shrink-0 flex-col border-r-2 border-black bg-[#d9d0c2] px-2 py-4 text-black lg:flex">
       <span className="mb-4 text-center text-xs font-bold tracking-[0.2em]">TJ</span>
       <div className="flex flex-1 flex-col justify-center gap-2">
         {RAIL.map((session) => {

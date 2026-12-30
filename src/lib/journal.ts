@@ -26,6 +26,17 @@ export type JournalTrade = {
 
 export type JournalNotes = { learned: string; ideas: string };
 
+/** Month key `YYYY-MM` from ISO, unpadded ISO, or US `M/D/YYYY` dates. */
+export function tradeMonthKey(date: string): string | null {
+  const trimmed = date.trim();
+  if (!trimmed) return null;
+  const iso = trimmed.match(/^(\d{4})-(\d{1,2})(?:-(\d{1,2}))?/);
+  if (iso) return `${iso[1]}-${iso[2]!.padStart(2, "0")}`;
+  const us = trimmed.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (us) return `${us[3]}-${us[1]!.padStart(2, "0")}`;
+  return null;
+}
+
 export function blankTrade(): JournalTrade {
   return {
     id: `trade-${Date.now()}`,

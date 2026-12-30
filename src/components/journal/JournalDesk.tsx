@@ -15,6 +15,7 @@ import {
   markedPnl,
   parseJournalCsv,
   parseJournalJson,
+  tradeMonthKey,
   pnlPercent,
   rMultiple,
   type JournalNotes,
@@ -60,7 +61,12 @@ export function JournalDesk() {
   const todayIso = easternDateIso(new Date());
   const [view, setView] = useState({ year: Number(todayIso.slice(0, 4)), month: Number(todayIso.slice(5, 7)) });
   const monthPrefix = `${view.year}-${String(view.month).padStart(2, "0")}`;
-  const visibleTrades = trades.filter((trade) => !trade.date || trade.date.startsWith(monthPrefix));
+  const viewingCurrentMonth = monthPrefix === todayIso.slice(0, 7);
+  const visibleTrades = trades.filter((trade) => {
+    const key = tradeMonthKey(trade.date);
+    if (key) return key === monthPrefix;
+    return viewingCurrentMonth;
+  });
   const shiftMonth = (delta: number) => {
     setView((current) => {
       const next = current.month + delta;
@@ -107,7 +113,10 @@ export function JournalDesk() {
     const rows: JournalTrade[] = (desk.data?.history ?? []).map((order, index) => ({
       ...blankTrade(),
       id: order.id || `alpaca-${index}`,
-      date: order.submittedAt?.slice(0, 10) ?? "",
+      date:
+        order.submittedAt && !Number.isNaN(new Date(order.submittedAt).getTime())
+          ? easternDateIso(new Date(order.submittedAt))
+          : "",
       agent: "Alpaca paper",
       symbol: order.symbol,
       structure: order.type,
