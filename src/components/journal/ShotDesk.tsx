@@ -43,9 +43,9 @@ export function ShotDesk() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-  const onFiles = async (files: FileList | null) => {
-    if (!files) return;
-    for (const file of [...files]) {
+  const onFiles = async (files: File[]) => {
+    if (files.length === 0) return;
+    for (const file of files) {
       const dataUrl = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(String(reader.result));
@@ -68,7 +68,7 @@ export function ShotDesk() {
         accept="image/*"
         multiple
         onChange={(event) => {
-          const files = event.target.files;
+          const files = event.target.files ? [...event.target.files] : [];
           event.target.value = "";
           void onFiles(files);
         }}

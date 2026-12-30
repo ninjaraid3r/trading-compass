@@ -79,11 +79,11 @@ test("Finnhub US rows with impact become the same event shape", () => {
   assert.equal(isEightThirty(events[0]!.at), true);
 });
 
-test("the weekly file coverage uses the first and last dates in the payload", () => {
+test("the weekly file covers Sunday through Saturday, including quiet edge days", () => {
   const coverage = forexFactoryCoverage([
     { title: "CPI", country: "USD", date: "2026-12-30T08:30:00-05:00", impact: "High" },
     { title: "ECB", country: "EUR", date: "2026-12-28T04:00:00-05:00", impact: "High" },
   ]);
-  assert.equal(coverage.coveredFrom, "2026-12-28");
-  assert.equal(coverage.coveredTo, "2026-12-30");
+  assert.equal(coverage.coveredFrom, "2026-12-27");
+  assert.equal(coverage.coveredTo, "2027-01-02");
 });

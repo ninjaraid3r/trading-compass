@@ -1,4 +1,4 @@
-import { easternDateIso, easternParts } from "./eastern-time";
+import { addCalendarDays, easternDateIso, easternParts, weekdayInZone } from "./eastern-time";
 
 export type Impact = "High" | "Medium" | "Low";
 
@@ -118,7 +118,16 @@ export function eventsOnEasternDay(events: CalendarEvent[], now: Date): Calendar
   return events.filter((event) => easternDateIso(new Date(event.at)) === day);
 }
 
-/** First and last Eastern dates present in the weekly file, including non-USD rows. */
+function isoOf(parts: { year: number; month: number; day: number }): string {
+  return `${parts.year}-${String(parts.month).padStart(2, "0")}-${String(parts.day).padStart(2, "0")}`;
+}
+
+function shiftIso(iso: string, delta: number): string {
+  const [year, month, day] = iso.split("-").map(Number);
+  return isoOf(addCalendarDays(year ?? 0, month ?? 1, day ?? 1, delta));
+}
+
+/** Sunday-through-Saturday week that contains the weekly file, including quiet edge days. */
 export function forexFactoryCoverage(payload: unknown): { coveredFrom: string | null; coveredTo: string | null } {
   if (!Array.isArray(payload)) return { coveredFrom: null, coveredTo: null };
   const days: string[] = [];
@@ -131,7 +140,22 @@ export function forexFactoryCoverage(payload: unknown): { coveredFrom: string | 
     days.push(easternDateIso(at));
   }
   days.sort();
-  return { coveredFrom: days[0] ?? null, coveredTo: days[days.length - 1] ?? null };
+  const first = days[0];
+  const last = days[days.length - 1];
+  if (!first || !last) return { coveredFrom: null, coveredTo: null };
+  let coveredFrom = first;
+  for (let i = 0; i < 6; i++) {
+    const [year, month, day] = coveredFrom.split("-").map(Number);
+    if (weekdayInZone(year ?? 0, month ?? 1, day ?? 1, "America/New_York") === "Sun") break;
+    coveredFrom = shiftIso(coveredFrom, -1);
+  }
+  let coveredTo = last;
+  for (let i = 0; i < 6; i++) {
+    const [year, month, day] = coveredTo.split("-").map(Number);
+    if (weekdayInZone(year ?? 0, month ?? 1, day ?? 1, "America/New_York") === "Sat") break;
+    coveredTo = shiftIso(coveredTo, 1);
+  }
+  return { coveredFrom, coveredTo };
 }
 
 export function unavailableCalendar(): CalendarBoard {
