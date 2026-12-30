@@ -15,6 +15,12 @@ import { TrumpWire } from "@/components/dashboard/TrumpWire";
 import { SettingsButton } from "@/components/dashboard/SettingsButton";
 import { TradeTicket } from "@/components/dashboard/TradeTicket";
 import { DeskNav } from "@/components/dashboard/DeskNav";
+import { TickerTape } from "@/components/dashboard/TickerTape";
+import { NewsKey } from "@/components/dashboard/NewsKey";
+import { SessionLevelsPanel } from "@/components/dashboard/SessionLevelsPanel";
+import { FuturesDesk } from "@/components/dashboard/FuturesDesk";
+import { CorrelationPanel } from "@/components/dashboard/CorrelationPanel";
+import { IndexHeatmap } from "@/components/dashboard/IndexHeatmap";
 import { SessionRangeChart } from "@/components/dashboard/SessionRangeChart";
 import { Button } from "@/components/ui/button";
 import { SettingsProvider, useSettings } from "@/lib/settings";
@@ -83,6 +89,8 @@ function DashboardBody() {
   return (
     <div className="flex min-h-screen bg-background text-foreground">
       {settings.showRail && <Rail />}
+      <div className="min-w-0 flex-1">
+      <TickerTape />
       <main className="mx-auto w-full max-w-[1500px] space-y-6 px-4 py-8 sm:px-8">
         <header className="flex items-end justify-between border-b-2 border-foreground pb-4">
           <h1 className="text-2xl font-bold tracking-[0.25em] sm:text-3xl">TRADING JOURNAL</h1>
@@ -94,6 +102,9 @@ function DashboardBody() {
         </header>
 
         <SessionClocks />
+        <NewsKey />
+        <SessionLevelsPanel />
+        <FuturesDesk />
         <DeskSessionPanel />
         {settings.showQuotes && <QuoteBoard />}
         {settings.showFedMeter && <FedMeter />}
@@ -145,7 +156,10 @@ function DashboardBody() {
         <MarketPositioning />
         {settings.showSeasonality && <SeasonalityPanel />}
         <TrumpWire />
+        <CorrelationPanel />
+        <IndexHeatmap />
       </main>
+      </div>
     </div>
   );
 }

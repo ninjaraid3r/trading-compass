@@ -11,6 +11,8 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as JournalRouteImport } from './routes/journal'
+import { Route as ReflectRouteImport } from './routes/reflect'
+import { Route as ShotsRouteImport } from './routes/shots'
 import { Route as TodayRouteImport } from './routes/today'
 
 const IndexRoute = IndexRouteImport.update({
@@ -23,6 +25,16 @@ const JournalRoute = JournalRouteImport.update({
   path: '/journal',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ReflectRoute = ReflectRouteImport.update({
+  id: '/reflect',
+  path: '/reflect',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ShotsRoute = ShotsRouteImport.update({
+  id: '/shots',
+  path: '/shots',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TodayRoute = TodayRouteImport.update({
   id: '/today',
   path: '/today',
@@ -32,30 +44,38 @@ const TodayRoute = TodayRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/journal': typeof JournalRoute
+  '/reflect': typeof ReflectRoute
+  '/shots': typeof ShotsRoute
   '/today': typeof TodayRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/journal': typeof JournalRoute
+  '/reflect': typeof ReflectRoute
+  '/shots': typeof ShotsRoute
   '/today': typeof TodayRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/journal': typeof JournalRoute
+  '/reflect': typeof ReflectRoute
+  '/shots': typeof ShotsRoute
   '/today': typeof TodayRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/journal' | '/today'
+  fullPaths: '/' | '/journal' | '/reflect' | '/shots' | '/today'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/journal' | '/today'
-  id: '__root__' | '/' | '/journal' | '/today'
+  to: '/' | '/journal' | '/reflect' | '/shots' | '/today'
+  id: '__root__' | '/' | '/journal' | '/reflect' | '/shots' | '/today'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   JournalRoute: typeof JournalRoute
+  ReflectRoute: typeof ReflectRoute
+  ShotsRoute: typeof ShotsRoute
   TodayRoute: typeof TodayRoute
 }
 
@@ -75,6 +95,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof JournalRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/reflect': {
+      id: '/reflect'
+      path: '/reflect'
+      fullPath: '/reflect'
+      preLoaderRoute: typeof ReflectRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/shots': {
+      id: '/shots'
+      path: '/shots'
+      fullPath: '/shots'
+      preLoaderRoute: typeof ShotsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/today': {
       id: '/today'
       path: '/today'
@@ -88,6 +122,8 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   JournalRoute: JournalRoute,
+  ReflectRoute: ReflectRoute,
+  ShotsRoute: ShotsRoute,
   TodayRoute: TodayRoute,
 }
 export const routeTree = rootRouteImport

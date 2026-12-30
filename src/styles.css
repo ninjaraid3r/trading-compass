@@ -189,6 +189,15 @@
   );
 }
 
+@keyframes ticker-scroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
+.ticker-track {
+  animation: ticker-scroll 90s linear infinite;
+}
+
 @utility num {
   font-family: var(--font-mono-num);
   font-variant-numeric: tabular-nums;

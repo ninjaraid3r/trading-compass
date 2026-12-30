@@ -89,6 +89,49 @@ export function TodayEvents() {
   );
 }
 
+function MonthGrid({ days }: { days: Map<string, CalendarEvent[]> }) {
+  const now = new Date();
+  const year = Number(easternDateIso(now).slice(0, 4));
+  const month = Number(easternDateIso(now).slice(5, 7));
+  const firstWeekday = new Date(Date.UTC(year, month - 1, 1)).getUTCDay();
+  const count = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const today = easternDateIso(now);
+  const cells = [...Array(firstWeekday).fill(null), ...Array.from({ length: count }, (_, index) => index + 1)];
+  return (
+    <div className="mb-4">
+      <p className="mb-2 text-xs font-bold tracking-[0.18em]">
+        {now.toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "America/New_York" }).toUpperCase()}
+      </p>
+      <div className="grid grid-cols-7 gap-1 text-center text-[0.65rem] text-black/55">
+        {["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"].map((day) => (
+          <span key={day}>{day}</span>
+        ))}
+      </div>
+      <div className="mt-1 grid grid-cols-7 gap-1">
+        {cells.map((day, index) => {
+          if (day == null) return <span key={`pad-${index}`} />;
+          const iso = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+          const list = days.get(iso) ?? [];
+          const high = list.some((event) => event.impact === "High");
+          return (
+            <div
+              key={iso}
+              className={`min-h-14 rounded border p-1 text-left ${iso === today ? "border-black bg-white" : "border-black/10 bg-[#f7f4ee]"}`}
+            >
+              <p className="num text-xs font-semibold">{day}</p>
+              {list.length > 0 && (
+                <p className={`text-[0.6rem] font-bold ${high ? "text-[#c1121f]" : "text-black/60"}`}>
+                  {list.length} news
+                </p>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export function MonthCalendar() {
   const { data, isPending, isError } = useEconomicCalendar();
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>("All");
@@ -129,6 +172,7 @@ export function MonthCalendar() {
       {unavailable && !isPending && (
         <p className="text-sm">Calendar feed unavailable. No sample releases are shown.</p>
       )}
+      <MonthGrid days={days} />
       {[...days.entries()].map(([day, list]) => (
         <div key={day} className="mb-3">
           <p className="num text-[0.7rem] font-bold tracking-[0.14em]">{day}</p>
