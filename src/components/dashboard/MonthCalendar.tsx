@@ -1,3 +1,4 @@
+import { KeyRound } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -7,14 +8,42 @@ import { formatEastern } from "@/lib/format-time";
 import { getEconomicCalendar } from "@/lib/market-calendar.functions";
 import { isEightThirty, type CalendarEvent, type Impact } from "@/lib/economic-calendar";
 import { easternDateIso } from "@/lib/eastern-time";
+import { monthlyExpiryMarks } from "@/lib/expiry-days";
 import { useSettings } from "@/lib/settings";
 
 const FILTERS = ["All", "High", "Medium", "Low"] as const;
 
 function impactColor(impact: Impact): string {
-  if (impact === "High") return "var(--tag-high)";
-  if (impact === "Medium") return "var(--tag-medium)";
-  return "var(--tag-low)";
+  if (impact === "High") return "#c1121f";
+  if (impact === "Medium") return "#d97706";
+  return "#ca8a04";
+}
+
+function ImpactMarks({ events }: { events: CalendarEvent[] }) {
+  const impacts = (["High", "Medium", "Low"] as const).filter((impact) =>
+    events.some((event) => event.impact === impact),
+  );
+  const keyEvent = events.some((event) => isEightThirty(event.at));
+  if (impacts.length === 0 && !keyEvent) return null;
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-0.5">
+      {impacts.map((impact) => (
+        <span
+          key={impact}
+          title={`${impact} impact`}
+          className="inline-flex h-3.5 min-w-3.5 items-center justify-center rounded-full px-0.5 text-[0.5rem] font-bold text-white"
+          style={{ backgroundColor: impactColor(impact) }}
+        >
+          {impact === "High" ? "H" : impact === "Medium" ? "M" : "L"}
+        </span>
+      ))}
+      {keyEvent && (
+        <span title="Key event · 8:30 AM ET" className="inline-flex text-black">
+          <KeyRound className="h-3 w-3" aria-label="Key event" />
+        </span>
+      )}
+    </div>
+  );
 }
 
 function EventRow({ event }: { event: CalendarEvent }) {
@@ -104,11 +133,20 @@ function MonthGrid({
   const firstWeekday = new Date(Date.UTC(year, month - 1, 1)).getUTCDay();
   const count = new Date(Date.UTC(year, month, 0)).getUTCDate();
   const today = easternDateIso(now);
+  const expiries = monthlyExpiryMarks(year, month);
   const cells = [...Array(firstWeekday).fill(null), ...Array.from({ length: count }, (_, index) => index + 1)];
   return (
     <div className="mb-4">
       <p className="mb-2 text-xs font-bold tracking-[0.18em]">
         {now.toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "America/New_York" }).toUpperCase()}
+      </p>
+      <p className="mb-2 flex flex-wrap items-center gap-2 text-[0.6rem] text-black/60">
+        <span className="inline-flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-full bg-[#c1121f]" /> High</span>
+        <span className="inline-flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-full bg-[#d97706]" /> Medium</span>
+        <span className="inline-flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-full bg-[#ca8a04]" /> Low</span>
+        <span className="inline-flex items-center gap-1"><KeyRound className="h-3 w-3" /> Key · 8:30 AM ET</span>
+        <span>VIX expiration</span>
+        <span>OPEX</span>
       </p>
       <div className="grid grid-cols-7 gap-1 text-center text-[0.65rem] text-black/55">
         {["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"].map((day) => (
@@ -120,8 +158,8 @@ function MonthGrid({
           if (day == null) return <span key={`pad-${index}`} />;
           const iso = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
           const list = days.get(iso) ?? [];
-          const high = list.some((event) => event.impact === "High");
           const outside = coveredFrom != null && coveredTo != null && (iso < coveredFrom || iso > coveredTo);
+          const expiry = expiries.get(iso);
           return (
             <div
               key={iso}
@@ -129,13 +167,12 @@ function MonthGrid({
               className={`min-h-14 rounded border p-1 text-left ${iso === today ? "border-black bg-white" : "border-black/10 bg-[#f7f4ee]"}`}
             >
               <p className="num text-xs font-semibold">{day}</p>
+              {expiry && <p className="text-[0.6rem] font-bold tracking-[0.08em]">{expiry}</p>}
               {outside ? (
                 <p className="text-[0.6rem] text-black/40">no feed</p>
-              ) : list.length > 0 ? (
-                <p className={`text-[0.6rem] font-bold ${high ? "text-[#c1121f]" : "text-black/60"}`}>
-                  {list.length} news
-                </p>
-              ) : null}
+              ) : (
+                <ImpactMarks events={list} />
+              )}
             </div>
           );
         })}
@@ -154,6 +191,11 @@ export function MonthCalendar() {
   for (const event of events) {
     const day = easternDateIso(new Date(event.at));
     days.set(day, [...(days.get(day) ?? []), event]);
+  }
+  const gridDays = new Map<string, CalendarEvent[]>();
+  for (const event of data?.events ?? []) {
+    const day = easternDateIso(new Date(event.at));
+    gridDays.set(day, [...(gridDays.get(day) ?? []), event]);
   }
   const unavailable = isError || data?.status === "unavailable";
 
@@ -184,7 +226,7 @@ export function MonthCalendar() {
       {unavailable && !isPending && (
         <p className="text-sm">Calendar feed unavailable. No sample releases are shown.</p>
       )}
-      <MonthGrid days={days} coveredFrom={data?.coveredFrom ?? null} coveredTo={data?.coveredTo ?? null} />
+      <MonthGrid days={gridDays} coveredFrom={data?.coveredFrom ?? null} coveredTo={data?.coveredTo ?? null} />
       {[...days.entries()].map(([day, list]) => (
         <div key={day} className="mb-3">
           <p className="num text-[0.7rem] font-bold tracking-[0.14em]">{day}</p>
