@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { DeskNav } from "@/components/dashboard/DeskNav";
+import { SessionRail } from "@/components/dashboard/SessionRail";
+import { easternDateIso } from "@/lib/eastern-time";
 import { getTradingDesk } from "@/lib/alpaca-trading.functions";
 import { getTodayMarket } from "@/lib/today-market.functions";
 import { formatDual } from "@/lib/format-time";
@@ -54,6 +57,18 @@ export function JournalDesk() {
   const [draft, setDraft] = useState<JournalTrade>(blankTrade());
   const [importText, setImportText] = useState("");
   const [message, setMessage] = useState<string | null>(null);
+  const todayIso = easternDateIso(new Date());
+  const [view, setView] = useState({ year: Number(todayIso.slice(0, 4)), month: Number(todayIso.slice(5, 7)) });
+  const monthPrefix = `${view.year}-${String(view.month).padStart(2, "0")}`;
+  const visibleTrades = trades.filter((trade) => !trade.date || trade.date.startsWith(monthPrefix));
+  const shiftMonth = (delta: number) => {
+    setView((current) => {
+      const next = current.month + delta;
+      if (next < 1) return { year: current.year - 1, month: 12 };
+      if (next > 12) return { year: current.year + 1, month: 1 };
+      return { year: current.year, month: next };
+    });
+  };
   const fetchDesk = useServerFn(getTradingDesk);
   const desk = useQuery({ queryKey: ["trading-desk"], queryFn: () => fetchDesk(), staleTime: 30_000 });
   const fetchMarket = useServerFn(getTodayMarket);
@@ -65,7 +80,7 @@ export function JournalDesk() {
     }
     return map;
   }, [desk.data]);
-  const total = trades.reduce((sum, trade) => sum + (markedPnl(trade, marks.get(trade.symbol) ?? null) ?? 0), 0);
+  const total = visibleTrades.reduce((sum, trade) => sum + (markedPnl(trade, marks.get(trade.symbol) ?? null) ?? 0), 0);
 
   function add() {
     if (!draft.symbol.trim()) {
@@ -115,10 +130,23 @@ export function JournalDesk() {
   const field = "rounded border border-foreground/30 bg-background px-2 py-1 text-xs";
 
   return (
-    <main className="mx-auto min-h-screen w-full max-w-[1500px] space-y-6 bg-background px-4 py-8 text-foreground sm:px-8">
-      <header className="flex flex-wrap items-end justify-between gap-3 border-b-2 border-foreground pb-4">
+    <div className="flex min-h-screen bg-background text-foreground">
+      <SessionRail />
+      <main className="mx-auto min-h-screen w-full max-w-[1500px] space-y-6 px-4 py-8 sm:px-8">
+      <header className="flex flex-wrap items-end justify-between gap-3 border-b-2 border-black pb-4">
         <div>
           <h1 className="text-2xl font-bold tracking-[0.2em]">JOURNAL</h1>
+          <div className="mt-2 flex items-center gap-2">
+            <button type="button" aria-label="Previous month" className="rounded border-2 border-black bg-white p-1" onClick={() => shiftMonth(-1)}>
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <p className="text-xs font-bold tracking-[0.16em]">
+              {new Date(Date.UTC(view.year, view.month - 1, 1)).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" }).toUpperCase()}
+            </p>
+            <button type="button" aria-label="Next month" className="rounded border-2 border-black bg-white p-1" onClick={() => shiftMonth(1)}>
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
           <p className="num mt-1 text-sm">Running P&L {total.toFixed(2)}</p>
         </div>
         <DeskNav />
@@ -188,7 +216,7 @@ export function JournalDesk() {
       </section>
       <section className="overflow-x-auto rounded-lg border border-foreground/25 bg-card p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-xs tracking-[0.2em]">END OF DAY RECAP · {trades.length} TRADES · {total.toFixed(2)}</h2>
+          <h2 className="text-xs tracking-[0.2em]">END OF DAY RECAP · {visibleTrades.length} TRADES · {total.toFixed(2)}</h2>
           <div className="flex gap-2">
             <button type="button" className="rounded border border-foreground/40 px-2 py-1 text-[0.65rem]" onClick={() => download("journal.csv", journalToCsv(trades), "text/csv")}>Export CSV</button>
             <button type="button" className="rounded border border-foreground/40 px-2 py-1 text-[0.65rem]" onClick={() => download("recap.md", journalToMarkdown(trades, notes, ["Session highs and lows live on the Today page."]), "text/markdown")}>Export Markdown</button>
@@ -201,7 +229,7 @@ export function JournalDesk() {
             </tr>
           </thead>
           <tbody>
-            {trades.map((trade) => {
+            {visibleTrades.map((trade) => {
               const pnl = markedPnl(trade, marks.get(trade.symbol) ?? null);
               return (
                 <tr key={trade.id} className="border-t border-foreground/10">
@@ -254,5 +282,6 @@ export function JournalDesk() {
         </div>
       </section>
     </main>
+    </div>
   );
 }

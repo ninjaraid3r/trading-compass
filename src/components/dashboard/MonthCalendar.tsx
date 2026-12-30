@@ -1,4 +1,4 @@
-import { KeyRound } from "lucide-react";
+import { ChevronLeft, ChevronRight, KeyRound } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -14,9 +14,9 @@ import { useSettings } from "@/lib/settings";
 const FILTERS = ["All", "High", "Medium", "Low"] as const;
 
 function impactColor(impact: Impact): string {
-  if (impact === "High") return "#c1121f";
-  if (impact === "Medium") return "#d97706";
-  return "#ca8a04";
+  if (impact === "High") return "#ff1f1f";
+  if (impact === "Medium") return "#ff8a00";
+  return "#ffd000";
 }
 
 function ImpactMarks({ events }: { events: CalendarEvent[] }) {
@@ -31,15 +31,17 @@ function ImpactMarks({ events }: { events: CalendarEvent[] }) {
         <span
           key={impact}
           title={`${impact} impact`}
-          className="inline-flex h-3.5 min-w-3.5 items-center justify-center rounded-full px-0.5 text-[0.5rem] font-bold text-white"
+          className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[0.65rem] font-black ${
+            impact === "Low" ? "text-black" : "text-white"
+          }`}
           style={{ backgroundColor: impactColor(impact) }}
         >
           {impact === "High" ? "H" : impact === "Medium" ? "M" : "L"}
         </span>
       ))}
       {keyEvent && (
-        <span title="Key event · 8:30 AM ET" className="inline-flex text-black">
-          <KeyRound className="h-3 w-3" aria-label="Key event" />
+        <span title="Key event · 8:30 AM ET" className="inline-flex rounded-full bg-black p-0.5 text-[#ffd000]">
+          <KeyRound className="h-3.5 w-3.5" aria-label="Key event" />
         </span>
       )}
     </div>
@@ -50,8 +52,8 @@ function EventRow({ event }: { event: CalendarEvent }) {
   const news = isEightThirty(event.at);
   return (
     <li
-      className={`grid grid-cols-1 gap-1 border-b border-foreground/10 py-2 sm:grid-cols-[120px_72px_1fr] ${
-        news ? "bg-[color-mix(in_oklab,var(--tag-high)_8%,transparent)]" : ""
+      className={`grid grid-cols-1 justify-items-center gap-1 border-b border-black/15 py-2 text-center sm:grid-cols-[120px_72px_1fr] sm:justify-items-stretch sm:text-left ${
+        news ? "bg-[color-mix(in_oklab,#ff1f1f_10%,transparent)]" : ""
       }`}
     >
       <span className="num text-xs">{formatEastern(event.at)}</span>
@@ -122,14 +124,18 @@ function MonthGrid({
   days,
   coveredFrom,
   coveredTo,
+  year,
+  month,
+  onShift,
 }: {
   days: Map<string, CalendarEvent[]>;
   coveredFrom: string | null;
   coveredTo: string | null;
+  year: number;
+  month: number;
+  onShift: (delta: number) => void;
 }) {
   const now = new Date();
-  const year = Number(easternDateIso(now).slice(0, 4));
-  const month = Number(easternDateIso(now).slice(5, 7));
   const firstWeekday = new Date(Date.UTC(year, month - 1, 1)).getUTCDay();
   const count = new Date(Date.UTC(year, month, 0)).getUTCDate();
   const today = easternDateIso(now);
@@ -137,14 +143,22 @@ function MonthGrid({
   const cells = [...Array(firstWeekday).fill(null), ...Array.from({ length: count }, (_, index) => index + 1)];
   return (
     <div className="mb-4">
-      <p className="mb-2 text-xs font-bold tracking-[0.18em]">
-        {now.toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "America/New_York" }).toUpperCase()}
-      </p>
-      <p className="mb-2 flex flex-wrap items-center gap-2 text-[0.6rem] text-black/60">
-        <span className="inline-flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-full bg-[#c1121f]" /> High</span>
-        <span className="inline-flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-full bg-[#d97706]" /> Medium</span>
-        <span className="inline-flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-full bg-[#ca8a04]" /> Low</span>
-        <span className="inline-flex items-center gap-1"><KeyRound className="h-3 w-3" /> Key · 8:30 AM ET</span>
+      <div className="mb-2 flex items-center gap-2">
+        <button type="button" aria-label="Previous month" className="rounded border-2 border-black bg-white p-1" onClick={() => onShift(-1)}>
+          <ChevronLeft className="h-4 w-4" />
+        </button>
+        <p className="text-xs font-bold tracking-[0.18em]">
+          {new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" }).toUpperCase()}
+        </p>
+        <button type="button" aria-label="Next month" className="rounded border-2 border-black bg-white p-1" onClick={() => onShift(1)}>
+          <ChevronRight className="h-4 w-4" />
+        </button>
+      </div>
+      <p className="mb-2 flex flex-wrap items-center gap-2 text-[0.65rem] font-semibold text-black">
+        <span className="inline-flex items-center gap-1"><span className="inline-block h-3.5 w-3.5 rounded-full bg-[#ff1f1f]" /> High</span>
+        <span className="inline-flex items-center gap-1"><span className="inline-block h-3.5 w-3.5 rounded-full bg-[#ff8a00]" /> Medium</span>
+        <span className="inline-flex items-center gap-1"><span className="inline-block h-3.5 w-3.5 rounded-full bg-[#ffd000]" /> Low</span>
+        <span className="inline-flex items-center gap-1"><KeyRound className="h-3.5 w-3.5" /> Key · 8:30 AM ET</span>
         <span>VIX expiration</span>
         <span>OPEX</span>
       </p>
@@ -164,7 +178,7 @@ function MonthGrid({
             <div
               key={iso}
               title={outside ? "Outside the loaded calendar feed" : undefined}
-              className={`min-h-14 rounded border p-1 text-left ${iso === today ? "border-black bg-white" : "border-black/10 bg-[#f7f4ee]"}`}
+              className={`min-h-16 rounded border-2 p-1 text-left ${iso === today ? "border-black bg-white" : "border-black/25 bg-[#efe6d6]"}`}
             >
               <p className="num text-xs font-semibold">{day}</p>
               {expiry && <p className="text-[0.6rem] font-bold tracking-[0.08em]">{expiry}</p>}
@@ -184,6 +198,17 @@ function MonthGrid({
 export function MonthCalendar() {
   const { data, isPending, isError } = useEconomicCalendar();
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>("All");
+  const todayIso = easternDateIso(new Date());
+  const [view, setView] = useState({ year: Number(todayIso.slice(0, 4)), month: Number(todayIso.slice(5, 7)) });
+  const shiftMonth = (delta: number) => {
+    setView((current) => {
+      const next = current.month + delta;
+      if (next < 1) return { year: current.year - 1, month: 12 };
+      if (next > 12) return { year: current.year + 1, month: 1 };
+      return { year: current.year, month: next };
+    });
+  };
+  const monthPrefix = `${view.year}-${String(view.month).padStart(2, "0")}`;
   const events = (data?.events ?? []).filter(
     (event) => filter === "All" || event.impact === filter,
   );
@@ -200,7 +225,7 @@ export function MonthCalendar() {
   const unavailable = isError || data?.status === "unavailable";
 
   return (
-    <section className="rounded-lg border border-foreground/25 bg-card p-5">
+    <section className="rounded-lg border-2 border-black bg-card p-5">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-xs tracking-[0.3em] text-muted-foreground">US ECONOMIC CALENDAR</h2>
         <div className="flex flex-wrap items-center gap-2">
@@ -226,17 +251,28 @@ export function MonthCalendar() {
       {unavailable && !isPending && (
         <p className="text-sm">Calendar feed unavailable. No sample releases are shown.</p>
       )}
-      <MonthGrid days={gridDays} coveredFrom={data?.coveredFrom ?? null} coveredTo={data?.coveredTo ?? null} />
-      {[...days.entries()].map(([day, list]) => (
-        <div key={day} className="mb-3">
-          <p className="num text-[0.7rem] font-bold tracking-[0.14em]">{day}</p>
-          <ul>
-            {list.map((event) => (
-              <EventRow key={event.id} event={event} />
-            ))}
-          </ul>
-        </div>
-      ))}
+      <MonthGrid
+        days={gridDays}
+        coveredFrom={data?.coveredFrom ?? null}
+        coveredTo={data?.coveredTo ?? null}
+        year={view.year}
+        month={view.month}
+        onShift={shiftMonth}
+      />
+      <div className="mx-auto max-w-3xl text-center">
+        {[...days.entries()]
+          .filter(([day]) => day.startsWith(monthPrefix))
+          .map(([day, list]) => (
+            <div key={day} className="mb-3">
+              <p className="num text-[0.7rem] font-bold tracking-[0.14em]">{day}</p>
+              <ul>
+                {list.map((event) => (
+                  <EventRow key={event.id} event={event} />
+                ))}
+              </ul>
+            </div>
+          ))}
+      </div>
       {data?.note && (
         <p className="mt-4 border-t border-foreground/15 pt-3 text-[0.65rem] text-muted-foreground">
           {data.note}

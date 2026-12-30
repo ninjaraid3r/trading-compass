@@ -15,6 +15,7 @@ import { TrumpWire } from "@/components/dashboard/TrumpWire";
 import { SettingsButton } from "@/components/dashboard/SettingsButton";
 import { TradeTicket } from "@/components/dashboard/TradeTicket";
 import { DeskNav } from "@/components/dashboard/DeskNav";
+import { SessionRail } from "@/components/dashboard/SessionRail";
 import { TickerTape } from "@/components/dashboard/TickerTape";
 import { NewsKey } from "@/components/dashboard/NewsKey";
 import { SessionLevelsPanel } from "@/components/dashboard/SessionLevelsPanel";
@@ -24,7 +25,6 @@ import { IndexHeatmap } from "@/components/dashboard/IndexHeatmap";
 import { SessionRangeChart } from "@/components/dashboard/SessionRangeChart";
 import { Button } from "@/components/ui/button";
 import { SettingsProvider, useSettings } from "@/lib/settings";
-import { SESSIONS } from "@/lib/sessions";
 import { useState } from "react";
 
 export const Route = createFileRoute("/")({
@@ -48,25 +48,6 @@ export const Route = createFileRoute("/")({
   component: Dashboard,
 });
 
-function Rail() {
-  return (
-    <aside className="sticky top-0 hidden h-screen w-14 shrink-0 flex-col items-center justify-between border-r-2 border-foreground bg-sidebar py-6 lg:flex">
-      <span className="num text-xs font-bold">TJ</span>
-      <div className="flex flex-col items-center gap-3">
-        {SESSIONS.map((s) => (
-          <span
-            key={s.key}
-            title={s.label}
-            className="h-6 w-1.5 rounded-full"
-            style={{ backgroundColor: s.color }}
-          />
-        ))}
-      </div>
-      <span className="text-[0.6rem] tracking-[0.3em] [writing-mode:vertical-rl]">DESK</span>
-    </aside>
-  );
-}
-
 function Dashboard() {
   return (
     <SettingsProvider>
@@ -88,11 +69,11 @@ function DashboardBody() {
 
   return (
     <div className="flex min-h-screen bg-background text-foreground">
-      {settings.showRail && <Rail />}
+      {settings.showRail && <SessionRail />}
       <div className="min-w-0 flex-1">
       <TickerTape />
       <main className="mx-auto w-full max-w-[1500px] space-y-6 px-4 py-8 sm:px-8">
-        <header className="flex items-end justify-between border-b-2 border-foreground pb-4">
+        <header className="flex items-end justify-between border-b-2 border-black pb-4">
           <h1 className="text-2xl font-bold tracking-[0.25em] sm:text-3xl">TRADING JOURNAL</h1>
           <div className="flex items-center gap-4">
             <DeskNav />
