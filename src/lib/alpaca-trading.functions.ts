@@ -2,11 +2,15 @@ import { createServerFn } from "@tanstack/react-start";
 import {
   alpacaRequest,
   buildOrderPayload,
+  clearPasscodeFailures,
+  passcodeAttemptAllowed,
   passcodesMatch,
+  recordPasscodeFailure,
   resolveTradingMode,
   type OrderDraft,
   type TradingMode,
 } from "./alpaca-trading";
+import { signedInTrader } from "./trading-guard.server";
 import { getSparkPrints } from "./yahoo-market.server";
 
 export type TradingAccount = {
@@ -102,16 +106,22 @@ function readOrder(value: unknown): TradingOrder | null {
   };
 }
 
-function authorize(passcode: string): string | null {
+function authorize(passcode: string, viewer: string): string | null {
+  if (!passcodeAttemptAllowed(viewer)) return "Too many passcode attempts. Try again later.";
   const expected = process.env["TRADING_PASSCODE"];
   if (!expected || expected.length < 4)
     return "Set TRADING_PASSCODE on the server before placing or canceling orders.";
-  if (!passcodesMatch(passcode, expected)) return "Trading passcode was not accepted.";
+  if (!passcodesMatch(passcode, expected)) {
+    recordPasscodeFailure(viewer);
+    return "Trading passcode was not accepted.";
+  }
+  clearPasscodeFailures(viewer);
   return null;
 }
 
 export const getTradingDesk = createServerFn({ method: "GET" }).handler(
   async (): Promise<TradingDesk> => {
+    const viewer = await signedInTrader();
     const resolved = resolveTradingMode(process.env["ALPACA_TRADING_MODE"]);
     const auth = credentials();
     const base = {
@@ -124,6 +134,7 @@ export const getTradingDesk = createServerFn({ method: "GET" }).handler(
       history: [] as TradingOrder[],
       error: null as string | null,
     };
+    if (!viewer.ok) return { ...base, error: viewer.error };
     if (!auth) return { ...base, error: "Alpaca keys are not configured on the server." };
     try {
       const [accountRes, positionsRes, openRes, historyRes] = await Promise.all([
@@ -187,6 +198,8 @@ export const listOptionContracts = createServerFn({ method: "GET" })
   })
   .handler(
     async ({ data }): Promise<{ contracts: OptionContractChoice[]; error: string | null }> => {
+      const viewer = await signedInTrader();
+      if (!viewer.ok) return { contracts: [], error: viewer.error };
       const auth = credentials();
       if (!auth) return { contracts: [], error: "Alpaca keys are not configured on the server." };
       try {
@@ -227,12 +240,17 @@ export const listOptionContracts = createServerFn({ method: "GET" })
   );
 
 export const placeOrder = createServerFn({ method: "POST" })
-  .inputValidator((input: { passcode: string; draft: OrderDraft }) => input)
+  .inputValidator((input: { passcode: string; draft: OrderDraft }) => {
+    if (typeof input.passcode !== "string") throw new Error("A trading passcode is required");
+    return input;
+  })
   .handler(
     async ({
       data,
     }): Promise<{ ok: boolean; error: string | null; order: TradingOrder | null }> => {
-      const denied = authorize(data.passcode);
+      const viewer = await signedInTrader();
+      if (!viewer.ok) return { ok: false, error: viewer.error, order: null };
+      const denied = authorize(data.passcode, viewer.sub);
       if (denied) return { ok: false, error: denied, order: null };
       const auth = credentials();
       if (!auth)
@@ -261,11 +279,14 @@ export const placeOrder = createServerFn({ method: "POST" })
 
 export const cancelOrder = createServerFn({ method: "POST" })
   .inputValidator((input: { passcode: string; orderId: string }) => {
+    if (typeof input.passcode !== "string") throw new Error("A trading passcode is required");
     if (!/^[A-Za-z0-9-]+$/.test(input.orderId)) throw new Error("Invalid order id");
     return input;
   })
   .handler(async ({ data }): Promise<{ ok: boolean; error: string | null }> => {
-    const denied = authorize(data.passcode);
+    const viewer = await signedInTrader();
+    if (!viewer.ok) return { ok: false, error: viewer.error };
+    const denied = authorize(data.passcode, viewer.sub);
     if (denied) return { ok: false, error: denied };
     const auth = credentials();
     if (!auth) return { ok: false, error: "Alpaca keys are not configured on the server." };

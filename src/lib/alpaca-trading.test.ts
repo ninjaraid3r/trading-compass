@@ -3,7 +3,10 @@ import { test } from "node:test";
 import {
   alpacaRequest,
   buildOrderPayload,
+  clearPasscodeFailures,
+  passcodeAttemptAllowed,
   passcodesMatch,
+  recordPasscodeFailure,
   resolveTradingMode,
   tradingOrderUrl,
 } from "./alpaca-trading";
@@ -87,6 +90,19 @@ test("the trading passcode must match and a missing server passcode never author
   assert.equal(passcodesMatch("desk-2", "desk-1"), false);
   assert.equal(passcodesMatch("desk-1", undefined), false);
   assert.equal(passcodesMatch("desk-1", "no"), false);
+});
+
+test("five missed passcodes lock that viewer until the window ends", () => {
+  const viewer = "user:lock-test";
+  clearPasscodeFailures(viewer);
+  const start = 1_000_000;
+  for (let i = 0; i < 5; i++) {
+    assert.equal(passcodeAttemptAllowed(viewer, start), true);
+    recordPasscodeFailure(viewer, start);
+  }
+  assert.equal(passcodeAttemptAllowed(viewer, start), false);
+  assert.equal(passcodeAttemptAllowed(viewer, start + 15 * 60_000), true);
+  clearPasscodeFailures(viewer);
 });
 
 test("order requests use the selected base URL and do not put secrets in the body", async () => {

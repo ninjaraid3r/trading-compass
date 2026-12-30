@@ -43,6 +43,30 @@ export function passcodesMatch(provided: string, expected: string | undefined): 
   return diff === 0;
 }
 
+const PASSCODE_WINDOW_MS = 15 * 60_000;
+const PASSCODE_MAX_FAILURES = 5;
+const passcodeFailures = new Map<string, { failures: number; resetAt: number }>();
+
+/** Five misses lock that signed-in viewer out of order actions for 15 minutes. */
+export function passcodeAttemptAllowed(viewer: string, now = Date.now()): boolean {
+  const row = passcodeFailures.get(viewer);
+  if (!row || row.resetAt <= now) return true;
+  return row.failures < PASSCODE_MAX_FAILURES;
+}
+
+export function recordPasscodeFailure(viewer: string, now = Date.now()): void {
+  const row = passcodeFailures.get(viewer);
+  if (!row || row.resetAt <= now) {
+    passcodeFailures.set(viewer, { failures: 1, resetAt: now + PASSCODE_WINDOW_MS });
+    return;
+  }
+  row.failures += 1;
+}
+
+export function clearPasscodeFailures(viewer: string): void {
+  passcodeFailures.delete(viewer);
+}
+
 const STOCKS = new Set(["SPY", "QQQ"]);
 
 function optionRoot(symbol: string): string | null {
