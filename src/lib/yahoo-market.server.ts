@@ -27,7 +27,7 @@ function sparkFresh(symbol: string, now: number): boolean {
 
 async function drainSpark(): Promise<void> {
   while (sparkQueue.size > 0) {
-    const batch = [...sparkQueue];
+    const batch = [...sparkQueue].slice(0, 20);
     for (const symbol of batch) sparkQueue.delete(symbol);
     const url =
       "https://query1.finance.yahoo.com/v7/finance/spark?symbols=" +

@@ -1,4 +1,4 @@
-import { easternDateIso, easternParts } from "./eastern-time";
+import { addCalendarDays, easternDateIso, easternParts, weekdayInZone } from "./eastern-time";
 
 export type Impact = "High" | "Medium" | "Low";
 
@@ -17,6 +17,8 @@ export type CalendarBoard = {
   source: "forexfactory" | "finnhub" | null;
   events: CalendarEvent[];
   note: string;
+  coveredFrom: string | null;
+  coveredTo: string | null;
 };
 
 export const CALENDAR_NOTE =
@@ -116,6 +118,53 @@ export function eventsOnEasternDay(events: CalendarEvent[], now: Date): Calendar
   return events.filter((event) => easternDateIso(new Date(event.at)) === day);
 }
 
+function isoOf(parts: { year: number; month: number; day: number }): string {
+  return `${parts.year}-${String(parts.month).padStart(2, "0")}-${String(parts.day).padStart(2, "0")}`;
+}
+
+function shiftIso(iso: string, delta: number): string {
+  const [year, month, day] = iso.split("-").map(Number);
+  return isoOf(addCalendarDays(year ?? 0, month ?? 1, day ?? 1, delta));
+}
+
+/** Sunday-through-Saturday week that contains the weekly file, including quiet edge days. */
+export function forexFactoryCoverage(payload: unknown): { coveredFrom: string | null; coveredTo: string | null } {
+  if (!Array.isArray(payload)) return { coveredFrom: null, coveredTo: null };
+  const days: string[] = [];
+  for (const item of payload) {
+    const row = asRecord(item);
+    const when = text(row?.["date"]);
+    if (!when) continue;
+    const at = new Date(when);
+    if (Number.isNaN(at.getTime())) continue;
+    days.push(easternDateIso(at));
+  }
+  days.sort();
+  const first = days[0];
+  const last = days[days.length - 1];
+  if (!first || !last) return { coveredFrom: null, coveredTo: null };
+  let coveredFrom = first;
+  for (let i = 0; i < 6; i++) {
+    const [year, month, day] = coveredFrom.split("-").map(Number);
+    if (weekdayInZone(year ?? 0, month ?? 1, day ?? 1, "America/New_York") === "Sun") break;
+    coveredFrom = shiftIso(coveredFrom, -1);
+  }
+  let coveredTo = last;
+  for (let i = 0; i < 6; i++) {
+    const [year, month, day] = coveredTo.split("-").map(Number);
+    if (weekdayInZone(year ?? 0, month ?? 1, day ?? 1, "America/New_York") === "Sat") break;
+    coveredTo = shiftIso(coveredTo, 1);
+  }
+  return { coveredFrom, coveredTo };
+}
+
 export function unavailableCalendar(): CalendarBoard {
-  return { status: "unavailable", source: null, events: [], note: CALENDAR_NOTE };
+  return {
+    status: "unavailable",
+    source: null,
+    events: [],
+    note: CALENDAR_NOTE,
+    coveredFrom: null,
+    coveredTo: null,
+  };
 }
