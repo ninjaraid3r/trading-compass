@@ -65,7 +65,8 @@ export function JournalDesk() {
   const visibleTrades = trades.filter((trade) => {
     const key = tradeMonthKey(trade.date);
     if (key) return key === monthPrefix;
-    return viewingCurrentMonth;
+    if (!trade.date.trim()) return viewingCurrentMonth;
+    return true;
   });
   const shiftMonth = (delta: number) => {
     setView((current) => {
@@ -86,14 +87,21 @@ export function JournalDesk() {
     }
     return map;
   }, [desk.data]);
-  const total = visibleTrades.reduce((sum, trade) => sum + (markedPnl(trade, marks.get(trade.symbol) ?? null) ?? 0), 0);
+  const total = visibleTrades.reduce((sum, trade) => {
+    const key = tradeMonthKey(trade.date);
+    if (!key && trade.date.trim()) return sum;
+    return sum + (markedPnl(trade, marks.get(trade.symbol) ?? null) ?? 0);
+  }, 0);
 
   function add() {
     if (!draft.symbol.trim()) {
       setMessage("A symbol is required.");
       return;
     }
-    setTrades([{ ...draft, id: `trade-${Date.now()}`, symbol: draft.symbol.toUpperCase() }, ...trades]);
+    const date = draft.date.trim() || todayIso;
+    const month = tradeMonthKey(date);
+    setTrades([{ ...draft, date, id: `trade-${Date.now()}`, symbol: draft.symbol.toUpperCase() }, ...trades]);
+    if (month) setView({ year: Number(month.slice(0, 4)), month: Number(month.slice(5, 7)) });
     setDraft(blankTrade());
     setMessage(null);
   }

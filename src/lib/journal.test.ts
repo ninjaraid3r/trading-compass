@@ -46,5 +46,7 @@ test("journal month keys accept ISO and US dates", () => {
   assert.equal(tradeMonthKey("2026-12-03"), "2026-12");
   assert.equal(tradeMonthKey("2026-3-09"), "2026-03");
   assert.equal(tradeMonthKey("12/03/2026"), "2026-12");
+  assert.equal(tradeMonthKey("2026/11/30"), "2026-11");
+  assert.equal(tradeMonthKey("Dec 3, 2026"), "2026-12");
   assert.equal(tradeMonthKey(""), null);
 });
