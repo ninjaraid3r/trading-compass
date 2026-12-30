@@ -6,6 +6,8 @@ test("the saved baskets keep the largest weights first and split shared names", 
   assert.equal(INDEX_BASKETS.es[0]?.symbol, "AAPL");
   assert.ok(INDEX_BASKETS.es.length > 400);
   assert.ok(INDEX_BASKETS.nq.length > 90);
+  assert.equal(INDEX_BASKETS.es.some((row) => row.symbol === "2602335D"), false);
+  assert.equal(INDEX_BASKETS.nq.some((row) => row.symbol === "HWBH7"), false);
   const split = basketSplit(INDEX_BASKETS.es, INDEX_BASKETS.nq);
   assert.ok(split.shared.includes("AAPL"));
   assert.ok(split.esOnly.length > 0);

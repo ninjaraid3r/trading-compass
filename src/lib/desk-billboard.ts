@@ -14,7 +14,7 @@ const SESSIONS: { id: string; label: string; window: string; color: string; star
   { id: "nyam", label: "NY AM", window: "9:30–11:30 AM ET", color: "#1a1815", start: 9 * 60 + 30, end: 11 * 60 + 30 },
   { id: "lunch", label: "NY LUNCH", window: "11:30 AM–1:30 PM ET", color: "#1a1815", start: 11 * 60 + 30, end: 13 * 60 + 30 },
   { id: "nypm", label: "NY PM", window: "1:30–3:00 PM ET", color: "#1a1815", start: 13 * 60 + 30, end: 15 * 60 },
-  { id: "power", label: "POWER HOUR", window: "3:00–4:00 PM ET", color: "#1a1815", start: 15 * 60, end: 15 * 60 + 50 },
+  { id: "power", label: "POWER HOUR", window: "3:00–3:50 PM ET", color: "#1a1815", start: 15 * 60, end: 15 * 60 + 50 },
   { id: "moc", label: "MOC", window: "3:50–4:00 PM ET", color: "#1a1815", start: 15 * 60 + 50, end: 16 * 60 },
 ];
 

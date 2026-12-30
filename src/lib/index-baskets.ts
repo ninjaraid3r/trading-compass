@@ -9,7 +9,17 @@ export type IndexBaskets = {
   nq: Holding[];
 };
 
-export const INDEX_BASKETS = holdings as IndexBaskets;
+function equityRows(rows: Holding[]): Holding[] {
+  return rows.filter((row) => row.weight > 0 && /^[A-Z]{1,5}(-[A-Z])?$/.test(row.symbol));
+}
+
+const RAW = holdings as IndexBaskets;
+
+export const INDEX_BASKETS: IndexBaskets = {
+  ...RAW,
+  es: equityRows(RAW.es),
+  nq: equityRows(RAW.nq),
+};
 
 export function basketSplit(es: Holding[], nq: Holding[]) {
   const esSet = new Set(es.map((row) => row.symbol));

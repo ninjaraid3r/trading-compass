@@ -63,7 +63,16 @@ export function ShotDesk() {
         <h1 className="text-2xl font-bold tracking-[0.2em]">SHOTS</h1>
         <DeskNav />
       </header>
-      <input type="file" accept="image/*" multiple onChange={(event) => void onFiles(event.target.files)} />
+      <input
+        type="file"
+        accept="image/*"
+        multiple
+        onChange={(event) => {
+          const files = event.target.files;
+          event.target.value = "";
+          void onFiles(files);
+        }}
+      />
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
         {shots.map((shot) => (
           <button key={shot.id} type="button" className="overflow-hidden rounded-md border border-black/15 bg-white" onClick={() => setOpen(shot)}>

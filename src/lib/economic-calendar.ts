@@ -17,6 +17,8 @@ export type CalendarBoard = {
   source: "forexfactory" | "finnhub" | null;
   events: CalendarEvent[];
   note: string;
+  coveredFrom: string | null;
+  coveredTo: string | null;
 };
 
 export const CALENDAR_NOTE =
@@ -116,6 +118,29 @@ export function eventsOnEasternDay(events: CalendarEvent[], now: Date): Calendar
   return events.filter((event) => easternDateIso(new Date(event.at)) === day);
 }
 
+/** First and last Eastern dates present in the weekly file, including non-USD rows. */
+export function forexFactoryCoverage(payload: unknown): { coveredFrom: string | null; coveredTo: string | null } {
+  if (!Array.isArray(payload)) return { coveredFrom: null, coveredTo: null };
+  const days: string[] = [];
+  for (const item of payload) {
+    const row = asRecord(item);
+    const when = text(row?.["date"]);
+    if (!when) continue;
+    const at = new Date(when);
+    if (Number.isNaN(at.getTime())) continue;
+    days.push(easternDateIso(at));
+  }
+  days.sort();
+  return { coveredFrom: days[0] ?? null, coveredTo: days[days.length - 1] ?? null };
+}
+
 export function unavailableCalendar(): CalendarBoard {
-  return { status: "unavailable", source: null, events: [], note: CALENDAR_NOTE };
+  return {
+    status: "unavailable",
+    source: null,
+    events: [],
+    note: CALENDAR_NOTE,
+    coveredFrom: null,
+    coveredTo: null,
+  };
 }

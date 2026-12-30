@@ -58,7 +58,10 @@ function FutureChart({ symbol, ticker, intervalSec }: { symbol: string; ticker: 
       wickDownColor: "#1a1815",
       borderVisible: false,
     });
-    const candles = data?.candles ?? [];
+    const seen = new Set<number>();
+    const candles = [...(data?.candles ?? [])]
+      .sort((a, b) => a.time - b.time)
+      .filter((candle) => (seen.has(candle.time) ? false : (seen.add(candle.time), true)));
     series.setData(candles.map((candle) => ({ ...candle, time: candle.time as UTCTimestamp })));
     const lines: IPriceLine[] = levels.map((level) =>
       series.createPriceLine({

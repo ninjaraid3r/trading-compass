@@ -5,6 +5,7 @@ import {
   eventsFromFinnhub,
   eventsFromForexFactory,
   eventsOnEasternDay,
+  forexFactoryCoverage,
   isEightThirty,
 } from "./economic-calendar";
 
@@ -76,4 +77,13 @@ test("Finnhub US rows with impact become the same event shape", () => {
   assert.equal(events[0]?.previous, "12");
   assert.equal(events[0]?.actual, "200");
   assert.equal(isEightThirty(events[0]!.at), true);
+});
+
+test("the weekly file coverage uses the first and last dates in the payload", () => {
+  const coverage = forexFactoryCoverage([
+    { title: "CPI", country: "USD", date: "2026-12-30T08:30:00-05:00", impact: "High" },
+    { title: "ECB", country: "EUR", date: "2026-12-28T04:00:00-05:00", impact: "High" },
+  ]);
+  assert.equal(coverage.coveredFrom, "2026-12-28");
+  assert.equal(coverage.coveredTo, "2026-12-30");
 });

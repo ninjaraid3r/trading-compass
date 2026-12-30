@@ -89,7 +89,15 @@ export function TodayEvents() {
   );
 }
 
-function MonthGrid({ days }: { days: Map<string, CalendarEvent[]> }) {
+function MonthGrid({
+  days,
+  coveredFrom,
+  coveredTo,
+}: {
+  days: Map<string, CalendarEvent[]>;
+  coveredFrom: string | null;
+  coveredTo: string | null;
+}) {
   const now = new Date();
   const year = Number(easternDateIso(now).slice(0, 4));
   const month = Number(easternDateIso(now).slice(5, 7));
@@ -113,17 +121,21 @@ function MonthGrid({ days }: { days: Map<string, CalendarEvent[]> }) {
           const iso = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
           const list = days.get(iso) ?? [];
           const high = list.some((event) => event.impact === "High");
+          const outside = coveredFrom != null && coveredTo != null && (iso < coveredFrom || iso > coveredTo);
           return (
             <div
               key={iso}
+              title={outside ? "Outside the loaded calendar feed" : undefined}
               className={`min-h-14 rounded border p-1 text-left ${iso === today ? "border-black bg-white" : "border-black/10 bg-[#f7f4ee]"}`}
             >
               <p className="num text-xs font-semibold">{day}</p>
-              {list.length > 0 && (
+              {outside ? (
+                <p className="text-[0.6rem] text-black/40">no feed</p>
+              ) : list.length > 0 ? (
                 <p className={`text-[0.6rem] font-bold ${high ? "text-[#c1121f]" : "text-black/60"}`}>
                   {list.length} news
                 </p>
-              )}
+              ) : null}
             </div>
           );
         })}
@@ -172,7 +184,7 @@ export function MonthCalendar() {
       {unavailable && !isPending && (
         <p className="text-sm">Calendar feed unavailable. No sample releases are shown.</p>
       )}
-      <MonthGrid days={days} />
+      <MonthGrid days={days} coveredFrom={data?.coveredFrom ?? null} coveredTo={data?.coveredTo ?? null} />
       {[...days.entries()].map(([day, list]) => (
         <div key={day} className="mb-3">
           <p className="num text-[0.7rem] font-bold tracking-[0.14em]">{day}</p>

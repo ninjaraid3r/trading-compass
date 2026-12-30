@@ -55,7 +55,7 @@ export function SessionLevelsPanel() {
       <p className="mb-3 text-xs text-black/60">
         Opening range is the first 30 minutes after 9:30. The overnight range runs from 4:15 PM to the
         9:30 open and contains Asia and London. PM opening range is 1:30–2:00, ahead of the 2:00 PM
-        four-hour candle. Power hour is 3:00–4:00. MOC is 3:50–4:00, when closing volume and the
+        four-hour candle. Power hour is 3:00–3:50. MOC is 3:50–4:00, when closing volume and the
         imbalance prints tend to hit. Points are the measured high minus the low. A takeout means this
         session traded through the previous session’s high or low.
       </p>

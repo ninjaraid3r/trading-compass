@@ -4,6 +4,7 @@ import {
   CALENDAR_NOTE,
   eventsFromFinnhub,
   eventsFromForexFactory,
+  forexFactoryCoverage,
   unavailableCalendar,
   type CalendarBoard,
 } from "./economic-calendar";
@@ -21,9 +22,11 @@ function isoShift(days: number): string {
 }
 
 async function loadFinnhub(token: string): Promise<CalendarBoard | null> {
+  const from = isoShift(-1);
+  const to = isoShift(21);
   const url = new URL("https://finnhub.io/api/v1/calendar/economic");
-  url.searchParams.set("from", isoShift(-1));
-  url.searchParams.set("to", isoShift(21));
+  url.searchParams.set("from", from);
+  url.searchParams.set("to", to);
   url.searchParams.set("token", token);
   const response = await fetch(url, { headers: { Accept: "application/json" } });
   if (!response.ok) return null;
@@ -34,6 +37,8 @@ async function loadFinnhub(token: string): Promise<CalendarBoard | null> {
     source: "finnhub",
     events,
     note: CALENDAR_NOTE,
+    coveredFrom: from,
+    coveredTo: to,
   };
 }
 
@@ -51,9 +56,10 @@ async function loadCalendar(): Promise<CalendarBoard> {
     headers: { "User-Agent": "Mozilla/5.0", Accept: "application/json" },
   });
   if (!response.ok) return unavailableCalendar();
-  const events = eventsFromForexFactory(await response.json());
+  const payload = await response.json();
+  const events = eventsFromForexFactory(payload);
   if (events.length === 0) return unavailableCalendar();
-  return { status: "ok", source: "forexfactory", events, note: CALENDAR_NOTE };
+  return { status: "ok", source: "forexfactory", events, note: CALENDAR_NOTE, ...forexFactoryCoverage(payload) };
 }
 
 /** USD economic calendar. Finnhub when a server key is set and tagged; otherwise the free ForexFactory week. */
